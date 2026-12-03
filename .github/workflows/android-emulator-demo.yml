@@ -278,7 +278,14 @@ jobs:
           key: ${{ inputs.setup-cache-key }}
       - name: Prepare what the demo needs beyond the build
         if: inputs.setup-script != ''
-        run: ${{ inputs.setup-script }}
+        env:
+          SETUP_SCRIPT: ${{ inputs.setup-script }}
+        # The caller's script goes through the environment (not into this file's shell source) and
+        # runs the way a `run:` block does: written to a file, `bash -e`.
+        run: |
+          script="$(mktemp "$RUNNER_TEMP/setup-script.XXXXXX")"
+          printf '%s\n' "$SETUP_SCRIPT" > "$script"
+          bash -e "$script"
       - name: Keep what the setup fetched for the next run
         if: inputs.setup-script != '' && inputs.setup-cache-path != '' && inputs.setup-cache-key != '' && steps.setup-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -364,7 +371,14 @@ jobs:
             || echo "::warning::the frame statistics could not be rendered (see the step's log)"
       - name: Read what the driver left behind
         if: always() && inputs.post-script != ''
-        run: ${{ inputs.post-script }}
+        env:
+          POST_SCRIPT: ${{ inputs.post-script }}
+        # The caller's script goes through the environment (not into this file's shell source) and
+        # runs the way a `run:` block does: written to a file, `bash -e`.
+        run: |
+          script="$(mktemp "$RUNNER_TEMP/post-script.XXXXXX")"
+          printf '%s\n' "$POST_SCRIPT" > "$script"
+          bash -e "$script"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
