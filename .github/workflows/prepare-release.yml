@@ -35,8 +35,7 @@ on:
         default: false
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 concurrency:
   group: prepare-release
@@ -50,6 +49,10 @@ jobs:
     name: Bump, tag and start the release
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # Pushes the version commit and tag, then starts the Release workflow.
+    permissions:
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
