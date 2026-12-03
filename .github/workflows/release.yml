@@ -18,6 +18,11 @@ name: Release
 #                                                              update-manifest.json; its public key is
 #                                                              built into the apps of the same release
 #                                                              (node .github/scripts/update-manifest.mjs keygen)
+#
+# Signing material is never handed to a pull request: every secret above is read through
+# `github.event_name != 'pull_request' && secrets.X || ''`, so the dry-run build a pull request
+# triggers (and a pull request from a fork never had secrets anyway) is built unsigned, exactly as
+# in a repository with no secrets configured. Only tag pushes and workflow_dispatch runs see them.
 
 on:
   push:
@@ -80,7 +85,7 @@ jobs:
       - name: Update-manifest signing key
         id: signing
         env:
-          UPDATE_MANIFEST_SIGNING_KEY: ${{ secrets.UPDATE_MANIFEST_SIGNING_KEY }}
+          UPDATE_MANIFEST_SIGNING_KEY: ${{ github.event_name != 'pull_request' && secrets.UPDATE_MANIFEST_SIGNING_KEY || '' }}
         run: |
           if [[ -n "$UPDATE_MANIFEST_SIGNING_KEY" ]]; then
             key="$(node .github/scripts/update-manifest.mjs public-key)"
@@ -143,13 +148,13 @@ jobs:
       run:
         shell: bash
     env:
-      MAC_CSC_LINK: ${{ secrets.MAC_CERTIFICATE_P12_BASE64 }}
-      MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      WIN_CSC_LINK: ${{ secrets.WINDOWS_CERTIFICATE_P12_BASE64 }}
-      WIN_CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      MAC_CSC_LINK: ${{ github.event_name != 'pull_request' && secrets.MAC_CERTIFICATE_P12_BASE64 || '' }}
+      MAC_CSC_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+      APPLE_ID: ${{ github.event_name != 'pull_request' && secrets.APPLE_ID || '' }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+      APPLE_TEAM_ID: ${{ github.event_name != 'pull_request' && secrets.APPLE_TEAM_ID || '' }}
+      WIN_CSC_LINK: ${{ github.event_name != 'pull_request' && secrets.WINDOWS_CERTIFICATE_P12_BASE64 || '' }}
+      WIN_CSC_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
       # Built into the app: the key the update manifest must be signed with (empty = not enforced).
       VITE_ZEN_UPDATE_PUBLIC_KEY: ${{ needs.prepare.outputs.update_public_key }}
     steps:
@@ -250,10 +255,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ZEN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ZEN_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ZEN_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+      ZEN_ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+      ZEN_ANDROID_KEY_ALIAS: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_ALIAS || '' }}
+      ZEN_ANDROID_KEY_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEY_PASSWORD || '' }}
       VITE_ZEN_UPDATE_PUBLIC_KEY: ${{ needs.prepare.outputs.update_public_key }}
     steps:
       - uses: actions/checkout@v7
@@ -442,7 +447,7 @@ jobs:
         env:
           RELEASE_TAG: ${{ env.TAG }}
           RELEASE_VERSION: ${{ env.VERSION }}
-          UPDATE_MANIFEST_SIGNING_KEY: ${{ secrets.UPDATE_MANIFEST_SIGNING_KEY }}
+          UPDATE_MANIFEST_SIGNING_KEY: ${{ github.event_name != 'pull_request' && secrets.UPDATE_MANIFEST_SIGNING_KEY || '' }}
       - name: Checksums
         working-directory: release/assets
         run: |
@@ -464,7 +469,7 @@ jobs:
         run: node .github/scripts/update-manifest.mjs notes
         env:
           NOTES_FILE: release/notes.md
-          UPDATE_MANIFEST_SIGNING_KEY: ${{ secrets.UPDATE_MANIFEST_SIGNING_KEY }}
+          UPDATE_MANIFEST_SIGNING_KEY: ${{ github.event_name != 'pull_request' && secrets.UPDATE_MANIFEST_SIGNING_KEY || '' }}
       - name: Checksums, final
         working-directory: release/assets
         run: |
@@ -554,7 +559,7 @@ jobs:
         run: node .github/scripts/update-manifest.mjs notes
         env:
           NOTES_FILE: release/notes.md
-          UPDATE_MANIFEST_SIGNING_KEY: ${{ secrets.UPDATE_MANIFEST_SIGNING_KEY }}
+          UPDATE_MANIFEST_SIGNING_KEY: ${{ github.event_name != 'pull_request' && secrets.UPDATE_MANIFEST_SIGNING_KEY || '' }}
       - name: Checksums, final
         working-directory: release/assets
         run: |
