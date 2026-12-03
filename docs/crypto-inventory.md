@@ -1,0 +1,28 @@
+# Crypto inventory
+
+Where this project uses cryptography, with the algorithm in use today, where the key material
+lives (names and locations only, never values) and what swapping it would take. The goal is
+*swappability*: knowing every place an algorithm is chosen, so a post-quantum or newer scheme can
+be introduced without a hunt through the code. Reviewed December 2026.
+
+| System / file | Purpose | Algorithm(s) today | Key material (location / secret name only) | Lifetime / rotation | PQ-ready? / swap plan |
+|---|---|---|---|---|---|
+| Update manifest signature (`.github/scripts/update-manifest.mjs`, `src/core/updates.ts`, `src/shared/updates.ts`) | Authenticity of the in-app update manifest | Ed25519 (detached signature; the envelope already carries an `algorithm` field) | Private key: CI secret `UPDATE_MANIFEST_SIGNING_KEY`. Public key: built into each release of the apps | Per key pair; rotation ships a new public key inside a release | Not PQ. The signer and verifier hard-code Ed25519. Plan: algorithm registry keyed by the envelope's `algorithm`, accepted set from configuration, then add a PQ signature next to Ed25519 (dual-sign during a transition). Follow-up, not done yet |
+| Release code signing (`.github/workflows/release.yml`) | macOS / Windows installer signing and notarization, Android APK signing | Platform schemes (Developer ID / Authenticode certificates, APK signature scheme) | CI secrets `MAC_CERTIFICATE_P12_BASE64`, `MAC_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, `WINDOWS_CERTIFICATE_P12_BASE64`, `WINDOWS_CERTIFICATE_PASSWORD`, `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; only tag pushes and manual runs receive them | Certificate / keystore lifetime | Blocked on platform support for PQ signatures; record only |
+| Release provenance attestation (`actions/attest` in `release.yml`) | Build provenance of published packages | Sigstore (keyless, GitHub OIDC) | None stored; short-lived certificates | Per run | Follows Sigstore / GitHub |
+| Sync encryption (`src/core/sync/crypto.ts`) | End-to-end encrypted sync documents | AES-256-GCM; key from the passphrase with scrypt (N=2^15, r=8, p=1) | Derived on device from the user's passphrase; stored in the OS / platform secret store | Until the user changes the passphrase | Symmetric 256-bit is quantum-resistant at this strength. KDF parameters are versioned constants; changing them needs a data migration |
+| Credential vault (`src/core/credentials/crypto.ts`, `kdf.ts`, `vault.ts`) | Saved passwords at rest | AES-256-GCM with per-entry associated data; key wrapped under a passphrase-derived key: PBKDF2-HMAC-SHA256 (600,000 iterations) or scrypt; the vault records which KDF it used | Wrapped data key in the vault file; Android: key blob protected by the Android Keystore | Until the user changes the passphrase | Same as sync: symmetric and KDF choice is recorded per vault, so a new KDF can be added without breaking old vaults |
+| Android secret store (`android/.../Secrets.kt`, `src/android/secrets.ts`) | Per-value secrets on Android | AES-256-GCM under a hardware-backed Android Keystore key | Android Keystore | Device lifetime | Follows the platform |
+| Breach check (`src/core/credentials/checkup.ts`) | Check saved passwords against a public breach range API | SHA-1 prefix (k-anonymity; only the first five hex characters leave the device) | None | n/a | SHA-1 is only the lookup format of the third-party service, not a security boundary |
+| Extension package verification (`src/core/extensions/crx.ts`) | Verify CRX3 packages from extension stores | RSASSA-PKCS1-v1_5 / SHA-256 and ECDSA P-256 / SHA-256 (as Chromium does); extension IDs from SHA-256 of the key | Stores' public key hashes pinned in the source | n/a | Follows the CRX format and the stores |
+| Accounts / sync service device tokens (`backend/convex/lib/crypto.ts`) | Short-lived device credentials | ES256 (ECDSA P-256 / SHA-256) JWS; SHA-256 for token hashes; HMAC-SHA256 for verifying signed webhooks from the identity provider | Service environment variables `DEVICE_JWT_PRIVATE_KEY` (private JWK) and the webhook signing secret; names only | Key id (`kid`) supports rotation | The JWS algorithm is a literal in this one module; moving it to validated configuration is a follow-up. PQ JWS is not standardized yet |
+| Browser TLS | Page loads and service calls | Chromium / Electron network stack: TLS 1.2 / 1.3 negotiated by the runtime; no pinning of versions or curves in application code | Platform trust store | n/a | Inherits the runtime; hybrid key exchange (X25519MLKEM768) arrives with the Chromium / Electron upgrade, no application change needed |
+| Service TLS (hosted backend and identity provider) | Transport to the managed services | TLS 1.2 / 1.3 terminated by the providers | Providers' certificates | Provider-managed | Provider-controlled |
+
+## Swappability checklist
+
+- [ ] Every algorithm choice (JWS algorithm, MAC hash, signing scheme) is a configuration value read through one module, not a literal scattered in code. *Open: update-manifest signing and the device-token JWS are literals today (see the two rows above).*
+- [x] TLS clients do not pin TLS 1.2 or specific curves; the runtime's defaults apply.
+- [x] Symmetric keys are 256-bit; stored formats record the KDF / cipher parameters they were written with (sync and vault), so parameters can change without orphaning data.
+- [ ] Update manifests can carry more than one signature (needed for a hybrid or PQ transition). *Open.*
+- [x] CI signing secrets are only available to tag pushes and manual runs, never to pull request runs.
