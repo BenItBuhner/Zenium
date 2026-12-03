@@ -394,8 +394,9 @@ describe('the plan', () => {
     // The nightly workflow passes both through to the recipe, which restores and saves them.
     expect(nightly).toContain('setup-cache-path: ${{ matrix.setup-cache-path }}')
     expect(nightly).toContain('setup-cache-key: ${{ matrix.setup-cache-key }}')
-    expect(recipe).toContain('uses: actions/cache/restore@v6')
-    expect(recipe).toContain('uses: actions/cache/save@v6')
+    // Actions are pinned to a commit SHA (with the tag as a trailing comment).
+    expect(recipe).toMatch(/uses: actions\/cache\/restore@(v6|[0-9a-f]{40})/)
+    expect(recipe).toMatch(/uses: actions\/cache\/save@(v6|[0-9a-f]{40})/)
     const halfCache = checkManifest(
       {
         shards: {
