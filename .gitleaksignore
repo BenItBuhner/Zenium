@@ -1,0 +1,15 @@
+# Triaged by hand (Dec 2026): test fixtures, public client configuration and demo-page keys, not secrets.
+# Entries are `path:rule:line` for `gitleaks dir`; the CI scan of new commits does not need them.
+.github/scripts/ext-demo-pages/recaptcha.html:generic-api-key:27
+backend/web/.env.development:generic-api-key:2
+backend/web/.env.production:generic-api-key:2
+src/android/__tests__/handoff.test.ts:generic-api-key:193
+src/android/__tests__/platformNet.test.ts:generic-api-key:16
+src/core/credentials/__tests__/checkup.test.ts:generic-api-key:18
+src/core/credentials/__tests__/leak.test.ts:generic-api-key:19
+src/core/credentials/__tests__/service.test.ts:generic-api-key:76
+src/core/sync/__tests__/fixtures/legacy-device-file.json:generic-api-key:5
+src/main/platform/__tests__/extensionFavicons.test.ts:generic-api-key:24
+src/main/platform/__tests__/resourceOrigin.test.ts:generic-api-key:16
+src/shared/__tests__/privacy.test.ts:generic-api-key:58
+src/shared/__tests__/privacy.test.ts:generic-api-key:77

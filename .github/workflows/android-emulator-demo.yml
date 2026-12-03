@@ -207,22 +207,24 @@ jobs:
       group: android-emulator-demo-${{ github.workflow }}-${{ inputs.artifact-name }}-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
-      - uses: actions/setup-node@v7
+          # Credentials stay: some callers' setup-script runs `git fetch origin main` for a "before" build.
+          persist-credentials: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@v6
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       - name: Install the web build's dependencies
@@ -270,16 +272,23 @@ jobs:
         # are separate steps so the save follows the setup itself, whatever the driver does later.
         id: setup-cache
         if: inputs.setup-script != '' && inputs.setup-cache-path != '' && inputs.setup-cache-key != ''
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ inputs.setup-cache-path }}
           key: ${{ inputs.setup-cache-key }}
       - name: Prepare what the demo needs beyond the build
         if: inputs.setup-script != ''
-        run: ${{ inputs.setup-script }}
+        env:
+          SETUP_SCRIPT: ${{ inputs.setup-script }}
+        # The caller's script goes through the environment (not into this file's shell source) and
+        # runs the way a `run:` block does: written to a file, `bash -e`.
+        run: |
+          script="$(mktemp "$RUNNER_TEMP/setup-script.XXXXXX")"
+          printf '%s\n' "$SETUP_SCRIPT" > "$script"
+          bash -e "$script"
       - name: Keep what the setup fetched for the next run
         if: inputs.setup-script != '' && inputs.setup-cache-path != '' && inputs.setup-cache-key != '' && steps.setup-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ inputs.setup-cache-path }}
           key: ${{ inputs.setup-cache-key }}
@@ -313,7 +322,7 @@ jobs:
           echo "emulator command line: $options"
           echo "options=$options" >> "$GITHUB_OUTPUT"
       - name: Boot the emulator and run the driver
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         timeout-minutes: ${{ inputs.driver-timeout-minutes }}
         with:
           api-level: ${{ inputs.api-level }}
@@ -362,8 +371,15 @@ jobs:
             || echo "::warning::the frame statistics could not be rendered (see the step's log)"
       - name: Read what the driver left behind
         if: always() && inputs.post-script != ''
-        run: ${{ inputs.post-script }}
-      - uses: actions/upload-artifact@v7
+        env:
+          POST_SCRIPT: ${{ inputs.post-script }}
+        # The caller's script goes through the environment (not into this file's shell source) and
+        # runs the way a `run:` block does: written to a file, `bash -e`.
+        run: |
+          script="$(mktemp "$RUNNER_TEMP/post-script.XXXXXX")"
+          printf '%s\n' "$POST_SCRIPT" > "$script"
+          bash -e "$script"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ${{ inputs.artifact-name }}
@@ -373,7 +389,7 @@ jobs:
       - name: Keep the frame statistics for the release's table
         # Small (the records and the rendered table alone), kept longer than the findings: the
         # release dry-run reads the newest of these on main (android-jank-report.mjs main).
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: jank-report-${{ inputs.artifact-name }}

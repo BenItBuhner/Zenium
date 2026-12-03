@@ -907,10 +907,10 @@ describe('the section model', () => {
       PAGE.sections.find((x) => x.id === 'downloads')!,
       {
         ...c.ctx,
-        downloadDirectory: '/home/bennett/Downloads'
+        downloadDirectory: '/home/user/Downloads'
       }
     )
-    expect(row(resolved, 'download-directory').description).toBe('/home/bennett/Downloads')
+    expect(row(resolved, 'download-directory').description).toBe('/home/user/Downloads')
     // A path: one line, shortened from its start so the folder's name stays (§9.2's exception).
     expect(row(resolved, 'download-directory').address).toBe(true)
     // An empty answer (a host that cannot name one) leaves the setting's words.
