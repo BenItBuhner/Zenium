@@ -37,7 +37,7 @@ jobs:
             --jq '.artifacts[] | [.id, .expired, .created_at, .size_in_bytes] | @tsv' > artifacts.tsv
           awk -F'\t' -v c="$art_cutoff" '$2 == "true" || $3 < c' artifacts.tsv > artifacts_delete.tsv
           deleted=0; freed=0
-          while IFS=$'\t' read -r id expired created size; do
+          while IFS=$'\t' read -r id _ _ size; do
             [ -n "$id" ] || continue
             if gh api -X DELETE "repos/${GH_REPO}/actions/artifacts/${id}" --silent 2>/dev/null; then
               deleted=$((deleted + 1)); freed=$((freed + size))
@@ -49,7 +49,7 @@ jobs:
             --jq '.actions_caches[] | [.id, .last_accessed_at, .size_in_bytes] | @tsv' > caches.tsv
           awk -F'\t' -v c="$cache_cutoff" '$2 < c' caches.tsv > caches_delete.tsv
           cdeleted=0; cfreed=0
-          while IFS=$'\t' read -r id accessed size; do
+          while IFS=$'\t' read -r id _ size; do
             [ -n "$id" ] || continue
             if gh api -X DELETE "repos/${GH_REPO}/actions/caches/${id}" --silent 2>/dev/null; then
               cdeleted=$((cdeleted + 1)); cfreed=$((cfreed + size))
