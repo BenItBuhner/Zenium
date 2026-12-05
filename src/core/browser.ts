@@ -189,7 +189,14 @@ import { sanitizePhoneBar } from '../shared/phoneBar'
 import { sanitizeMenuOrder } from '../shared/menuOrder'
 import { sanitizeHomepage } from '../shared/homepage'
 import { effectiveStartup, sanitizeStartupSettings, type EffectiveStartup } from './startup'
-import { PRIVATE_THEME, captionColors, editedTheme, resolveTheme, rgbToHex } from '../shared/theme'
+import {
+  PRIVATE_THEME,
+  captionColors,
+  editedTheme,
+  resolveTheme,
+  rgbToHex,
+  themeForNewSpace
+} from '../shared/theme'
 import { newId } from '../shared/ids'
 import { sanitizeAppIcon } from '../shared/appIcon'
 import { sanitizeUpdateSettings } from '../shared/updates'
@@ -3795,7 +3802,7 @@ export class Browser {
             ? containerId
             : DEFAULT_CONTAINER_ID
         )
-        space.theme = theme
+        space.theme = theme ?? themeForNewSpace(state.model.spaces.map((s) => s.theme))
         state.model.spaces.push(space)
         if (!win.localSpace) tabs.switchSpace(space.id, win)
         state.commit()

@@ -443,6 +443,20 @@ export const THEME_PRESETS: Array<{ name: string; theme: SpaceTheme }> = [
 ]
 
 /**
+ * The look a new space starts with when its creator picked none: the first preset no other space
+ * wears yet, so every space comes up in colours of its own (onboarding's promise: "Every Space
+ * can have its own gradient"), never the plain base look beside a themed first space. A space
+ * the user made plain stays plain: with every space on the base look, a new one is too.
+ */
+export function themeForNewSpace(existing: Array<SpaceTheme | null>): SpaceTheme | null {
+  const themed = existing.filter((t): t is SpaceTheme => !isDefaultLook(t))
+  if (themed.length === 0) return null
+  const free = THEME_PRESETS.find((p) => !themed.some((t) => sameTheme(t, p.theme)))
+  const pick = free ?? THEME_PRESETS[existing.length % THEME_PRESETS.length]
+  return JSON.parse(JSON.stringify(pick.theme)) as SpaceTheme
+}
+
+/**
  * The name Settings › Appearance's theme row reads for a space's theme (settings-30; Chrome's
  * `themeSublabel_` names the installed theme, "Chrome colours" for a picked colour and nothing
  * for the classic theme): "Default" for the base look, a preset's name while the theme is that
