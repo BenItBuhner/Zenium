@@ -63,7 +63,12 @@ function standIn(os: NodeJS.Platform): {
     },
     focusedWindow: () => ({}),
     tabs: {
-      createTab: (opts: { url: string; spaceId?: string; essential?: boolean; pinned?: boolean }) => {
+      createTab: (opts: {
+        url: string
+        spaceId?: string
+        essential?: boolean
+        pinned?: boolean
+      }) => {
         const id = `t${++n}`
         const tab = { url: opts.url, title: '', pinnedUrl: null }
         model.tabs[id] = tab
