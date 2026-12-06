@@ -49,7 +49,9 @@ export function Essentials({ essentials, activeTabId, compact }: Props): JSX.Ele
       <div
         className={cn(
           'grid gap-1.5',
-          compact ? 'grid-cols-1' : 'grid-cols-[repeat(auto-fill,minmax(52px,1fr))]'
+          // auto-fit, as Zen's grid: the tiles share the row, so one or two Essentials span the
+          // sidebar's width instead of sitting as a small square at its left edge.
+          compact ? 'grid-cols-1' : 'grid-cols-[repeat(auto-fit,minmax(52px,1fr))]'
         )}
         role={essentials.length > 0 ? 'tablist' : undefined}
         aria-label={essentials.length > 0 ? 'Essentials' : undefined}
