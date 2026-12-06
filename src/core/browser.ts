@@ -694,6 +694,7 @@ export class Browser {
       awayAgents: this.agents.away(),
       agentServer: this.agents.serverStatus(),
       agentSkills: this.agents.skillStatus(),
+      agentClients: this.agents.clientsStatus(),
       updates: this.updates.status(),
       passwords: this.passwords.status(),
       defaultBrowser: this.defaultBrowser.status(),
@@ -4449,6 +4450,8 @@ export class Browser {
       'agent.installSkill': ({ targets }) => this.agents.installSkill(targets),
       'agent.uninstallSkill': ({ targets }) => this.agents.uninstallSkill(targets),
       'agent.refreshSkill': () => this.agents.refreshSkill(),
+      'agent.setup': () => this.agents.setupAgents(),
+      'agent.removeSetup': () => this.agents.removeAgentSetup(),
 
       'updates.check': () => this.updates.check({ manual: true }),
       'updates.download': () => this.updates.download(),
