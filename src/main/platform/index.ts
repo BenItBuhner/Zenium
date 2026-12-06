@@ -388,6 +388,20 @@ export class ElectronPlatform implements Platform {
       focusedChromeWebContents((id) => this.windows.windowForWebContents(id) !== undefined)
     )
     this.sessions = new SessionManager(buildUserAgent())
+    this.importHost.connectCookies(async (containerId, cookies) => {
+      const jar = this.sessions.get(containerId).cookies
+      let written = 0
+      for (const cookie of cookies) {
+        try {
+          await jar.set(cookie)
+          written += 1
+        } catch {
+          // A cookie the engine refuses (a prefix rule, an oversized value) stays behind.
+        }
+      }
+      await jar.flushStore().catch(() => undefined)
+      return written
+    })
     this.spellcheck = new ElectronSpellcheck(this.sessions)
     this.downloads = new ElectronDownloads(
       () => {

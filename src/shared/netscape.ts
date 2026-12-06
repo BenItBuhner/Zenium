@@ -279,6 +279,38 @@ export interface NetscapeExportOptions {
   /** Shown in the header comment, e.g. `Zenium 0.2.0`. */
   product: string
   now: number
+  /**
+   * Folders written after the bookmarks at the top level – the open tabs of each space, for a
+   * move to another browser, which has no other way to take them in.
+   */
+  extra?: NetscapeExtraFolder[]
+}
+
+export interface NetscapeExtraFolder {
+  title: string
+  children: Array<NetscapeExtraFolder | { title: string; url: string }>
+}
+
+function serializeExtra(
+  folder: NetscapeExtraFolder,
+  depth: number,
+  now: number,
+  out: string[]
+): void {
+  const pad = '    '.repeat(depth)
+  const stamp = Math.floor(now / 1000)
+  out.push(
+    `${pad}<DT><H3 ADD_DATE="${stamp}" LAST_MODIFIED="${stamp}">${escapeText(folder.title)}</H3>`
+  )
+  out.push(`${pad}<DL><p>`)
+  for (const child of folder.children) {
+    if ('children' in child) serializeExtra(child, depth + 1, now, out)
+    else
+      out.push(
+        `${pad}    <DT><A HREF="${escapeAttr(child.url)}" ADD_DATE="${stamp}">${escapeText(child.title || child.url)}</A>`
+      )
+  }
+  out.push(`${pad}</DL><p>`)
 }
 
 function serializeItems(tree: BookmarkTree, parentId: string, depth: number, out: string[]): void {
@@ -343,6 +375,7 @@ export function serializeNetscapeHtml(tree: BookmarkTree, options: NetscapeExpor
     serializeItems(tree, MOBILE_BOOKMARKS_ID, 2, out)
     out.push('    </DL><p>')
   }
+  for (const folder of options.extra ?? []) serializeExtra(folder, 1, options.now, out)
   out.push('</DL><p>', '')
   return out.join('\n')
 }

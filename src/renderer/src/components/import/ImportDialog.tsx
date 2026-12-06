@@ -5,6 +5,7 @@ import type { ImportKind, ImportProgress, UIState } from '@shared/types'
 import { run } from '@renderer/lib/api'
 import {
   IMPORT_TITLE,
+  KIND_HINT,
   KIND_LABEL,
   kindOutcome,
   kindRows,
@@ -197,7 +198,7 @@ function canImport(form: ImportForm): boolean {
   if (form.phase !== 'form' || !form.source || form.selected.length === 0) return false
   // Firefox's places database is held while Firefox runs: the engine would refuse (the line
   // under the rows says so), so the button is off rather than the run failing.
-  return !(form.source.browser === 'firefox' && form.source.running)
+  return !(form.source.family === 'firefox' && form.source.running)
 }
 
 const NOTE = cn('flex items-start px-4 text-[13px] leading-[var(--v2-line-small)]', GLYPH_GAP)
@@ -299,7 +300,7 @@ function Body({ form }: { form: ImportForm }): JSX.Element {
           className={cn(
             NOTE,
             'pt-2',
-            source?.browser === 'firefox' ? 'text-[var(--v2-danger)]' : 'text-[var(--v2-warn)]'
+            source?.family === 'firefox' ? 'text-[var(--v2-danger)]' : 'text-[var(--v2-warn)]'
           )}
           role="status"
           data-testid="import-running"
@@ -361,7 +362,18 @@ function KindRow({
       }}
       data-import-kind={kind}
       data-disabled={available ? undefined : ''}
-      label={KIND_LABEL[kind]}
+      label={
+        KIND_HINT[kind] ? (
+          <span className="flex flex-col">
+            <span>{KIND_LABEL[kind]}</span>
+            <span className="text-[13px] leading-[var(--v2-line-small)] text-[var(--v2-text-deemphasized)]">
+              {KIND_HINT[kind]}
+            </span>
+          </span>
+        ) : (
+          KIND_LABEL[kind]
+        )
+      }
     />
   )
 }

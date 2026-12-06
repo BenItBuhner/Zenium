@@ -1,0 +1,87 @@
+# Moving to Zenium from the browsers people actually run: makes real profiles with the real
+# Microsoft Edge and Google Chrome a Windows runner ships (tabs open on a local site that sets
+# sign-in cookies), seeds a saved login and a search engine the way the browser writes them,
+# then runs the import engine with the desktop's own host against them – Windows' DPAPI, the
+# real session logs and cookie jars. The report is uploaded.
+name: import-real-browsers
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'src/core/import/**'
+      - 'src/main/platform/importHost.ts'
+      - '.github/smoke/seed-real-profile.mjs'
+      - '.github/workflows/import-real-browsers.yml'
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22.23.4"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx patch-package
+      - name: Serve a local site that signs in with a cookie
+        run: |
+          New-Item -ItemType Directory -Force site | Out-Null
+          foreach ($p in 'mail','news','docs','music') {
+            "<!doctype html><title>$p</title><h1>$p</h1><script>document.cookie='session_$p=signed-in-$p; max-age=2592000; path=/'</script>" |
+              Out-File -Encoding utf8 "site\$p.html"
+          }
+          Start-Process -WindowStyle Hidden python -ArgumentList '-m','http.server','8765','--bind','127.0.0.1','--directory','site'
+          Start-Sleep 2
+      - name: Make real Edge and Chrome profiles
+        run: |
+          $urls = 'mail','news','docs','music' | ForEach-Object { "http://$_.localhost:8765/$_.html" }
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+          foreach ($exe in @($edge, $chrome)) {
+            if (-not (Test-Path $exe)) { Write-Host "missing $exe"; continue }
+            Start-Process $exe -ArgumentList (@('--no-first-run','--no-default-browser-check','--restore-last-session') + $urls)
+            Start-Sleep 25
+            # A graceful close (WM_CLOSE), so the browser writes its session and cookies out.
+            $name = [IO.Path]::GetFileNameWithoutExtension($exe)
+            taskkill /IM "$name.exe" | Out-Null
+            Start-Sleep 10
+            Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep 3
+          }
+          Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default" -Name | Select-Object -First 80
+          Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\Sessions*" -Recurse -Name
+      - name: Seed a login and a search engine into Edge
+        run: node .github/smoke/seed-real-profile.mjs "$env:LOCALAPPDATA\Microsoft\Edge\User Data"
+      - name: Import from the real profiles
+        env:
+          ZENIUM_REAL_PROFILES: '1'
+          ZENIUM_REAL_REPORT: ${{ github.workspace }}\import-report.json
+          ZENIUM_REAL_EXPECT: >-
+            [{"browser":"edge","kind":"tabs","min":3,"includes":"mail.localhost"},
+             {"browser":"edge","kind":"cookies","min":3,"includes":"signed-in-mail"},
+             {"browser":"edge","kind":"passwords","min":1,"includes":"bennett"},
+             {"browser":"edge","kind":"searchEngines","min":1,"includes":"docs.localhost"},
+             {"browser":"edge","kind":"history","min":3},
+             {"browser":"chrome","kind":"tabs","min":3,"includes":"news.localhost"}]
+        run: npx vitest run src/core/import/__tests__/realProfiles.test.ts
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: import-report
+          path: import-report.json
+          retention-days: 1

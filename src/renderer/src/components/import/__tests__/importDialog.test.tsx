@@ -33,7 +33,7 @@ import { ImportDialog } from '../ImportDialog'
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 function source(patch: Partial<ImportSource> & Pick<ImportSource, 'id' | 'browser'>): ImportSource {
-  const names: Record<ImportSource['browser'], string> = {
+  const names: Partial<Record<ImportSource['browser'], string>> = {
     chrome: 'Google Chrome',
     chromium: 'Chromium',
     edge: 'Microsoft Edge',
@@ -41,10 +41,19 @@ function source(patch: Partial<ImportSource> & Pick<ImportSource, 'id' | 'browse
     safari: 'Safari',
     file: 'Bookmarks HTML file'
   }
+  const families = {
+    chrome: 'chromium',
+    chromium: 'chromium',
+    edge: 'chromium',
+    firefox: 'firefox',
+    safari: 'safari',
+    file: 'file'
+  } as const
   return {
-    browserName: names[patch.browser],
+    family: families[patch.browser as keyof typeof families] ?? 'chromium',
+    browserName: names[patch.browser]!,
     profileId: patch.id.split(':')[1] ?? '',
-    name: names[patch.browser],
+    name: names[patch.browser]!,
     path: '',
     running: false,
     kinds: ['bookmarks', 'history', 'passwords', 'addresses'],

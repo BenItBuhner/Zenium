@@ -981,6 +981,22 @@ export class ExtensionService implements ExtensionHost {
     }
   }
 
+  async installImported(id: string, store: StoreId): Promise<'installed' | 'present' | 'failed'> {
+    if (this.record(id)) return 'present'
+    try {
+      const { pkg, store: from } = await this.downloadPackage(id, store)
+      const outcome = await this.installPackage(
+        pkg,
+        { source: from, publisher: pkg.publisher, updateUrl: STORE_UPDATE_URLS[from] },
+        { confirm: false }
+      )
+      return outcome.status === 'installed' ? 'installed' : 'failed'
+    } catch (error) {
+      console.warn(`[zen] extensions: could not import ${id}:`, (error as Error).message)
+      return 'failed'
+    }
+  }
+
   private async downloadPackage(
     id: string,
     preferred: StoreId | null

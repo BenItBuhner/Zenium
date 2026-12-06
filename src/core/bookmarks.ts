@@ -16,6 +16,7 @@ import {
   parseNetscapeHtml,
   planNetscapeImport,
   serializeNetscapeHtml,
+  type NetscapeExtraFolder,
   type NetscapeDocument
 } from '../shared/netscape'
 import type { BrowserState } from './state'
@@ -530,8 +531,8 @@ export class BookmarkService {
     return { bookmarks: plan.bookmarks, folders: plan.folders, folderId: plan.folderId }
   }
 
-  exportHtml(product: string): string {
-    return serializeNetscapeHtml(this.tree, { product, now: Date.now() })
+  exportHtml(product: string, extra?: NetscapeExtraFolder[]): string {
+    return serializeNetscapeHtml(this.tree, { product, now: Date.now(), extra })
   }
 
   // ---------------------------------------------------------------------------

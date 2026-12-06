@@ -296,9 +296,9 @@ function DesktopOnboarding({
           <div className="flex flex-col gap-4" data-testid="onboarding-import">
             <h2 className="text-xl font-semibold">Bring your bookmarks and settings</h2>
             <p className="text-[13px] leading-relaxed text-[var(--zen-muted)]">
-              Zenium found {listNames(browsers.map((b) => b.label))} on this computer. Import the
-              bookmarks, browsing history and saved passwords you kept there – you choose what comes
-              over, and nothing in the other browser changes.
+              Zenium found {listNames(browsers.map((b) => b.label))} on this computer. Bring over
+              your bookmarks, history, passwords, open tabs and Spaces, and stay signed in to your
+              sites – you choose what comes over, and nothing in the other browser changes.
             </p>
             {/* One choice among the browsers and "Not now": a radio group (§9.14's image radio
                 cards), not a set of toggles – each card says whether it is the one checked. */}

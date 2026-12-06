@@ -62,13 +62,29 @@ import { ResultGlyph } from './ResultGlyph'
 const MOUSE: readonly FormFactor[] = ['desktop', 'tablet']
 const PHONE: readonly FormFactor[] = ['phone']
 
-const BROWSER_KEYWORDS = ['chrome', 'chromium', 'edge', 'firefox', 'safari', 'other browser']
+const BROWSER_KEYWORDS = [
+  'chrome',
+  'chromium',
+  'edge',
+  'brave',
+  'arc',
+  'vivaldi',
+  'opera',
+  'firefox',
+  'zen',
+  'librewolf',
+  'waterfox',
+  'floorp',
+  'safari',
+  'other browser'
+]
 
 export function importGroups(ctx: SectionContext): RowGroup[] {
   const { state, tab } = ctx
   const groups: RowGroup[] = [browserGroup(ctx), fileDialogGroup(tab.id), fileRowsGroup(state)]
   const last = finishedImport(state.import)
   if (last) groups.push(lastImportGroup(last, tab.id))
+  groups.push(exportGroup(state, tab.id))
   return groups
 }
 
@@ -96,13 +112,65 @@ function browserGroup({ tab, importSources }: SectionContext): RowGroup {
       {
         kind: 'action',
         id: 'import-browser',
-        label: 'Bookmarks, history, passwords and addresses',
-        description: 'From Google Chrome, Chromium, Microsoft Edge, Firefox or Safari',
-        keywords: [...BROWSER_KEYWORDS, 'history', 'passwords', 'transfer', 'migrate'],
+        label: 'Bookmarks, history, passwords, open tabs and sign-ins',
+        description:
+          'Also Spaces, search engines and extensions. From Edge, Chrome, Brave, Arc, Vivaldi, Opera, Firefox, Zen and more',
+        keywords: [
+          ...BROWSER_KEYWORDS,
+          'history',
+          'passwords',
+          'tabs',
+          'spaces',
+          'cookies',
+          'sign in',
+          'extensions',
+          'search engines',
+          'transfer',
+          'migrate',
+          'switch'
+        ],
         button: 'Import…',
         onPress: () => void openImportDialog(tab.id)
       }
     ]
+  }
+}
+
+/**
+ * "Move to another browser": the way back out. Every browser imports a bookmarks HTML file and a
+ * passwords CSV, so the export is those two – the bookmarks file with a "Zenium spaces" folder
+ * of every space's tabs, since no browser takes another's open tabs any other way.
+ */
+function exportGroup(state: UIState, tabId: string): RowGroup {
+  const rows: SettingsRow[] = [
+    {
+      kind: 'action',
+      id: 'export-bookmarks-spaces',
+      label: 'Bookmarks and Spaces',
+      description: 'An HTML file with your bookmarks and a folder of each Space’s tabs',
+      keywords: ['export', 'html', 'backup', 'leave', 'switch', 'tabs', ...BROWSER_KEYWORDS],
+      button: 'Export…',
+      onPress: () => void run('bookmark.export', { withTabs: true })
+    }
+  ]
+  if (state.capabilities.passwords)
+    rows.push({
+      kind: 'action',
+      id: 'export-passwords',
+      label: 'Passwords',
+      description: 'A CSV file, from the password manager’s settings',
+      keywords: ['export', 'csv', 'passwords', 'backup'],
+      button: 'Export…',
+      // The manager's own export: it asks for the vault's passphrase and warns first.
+      onPress: () => void openOverlay('passwords', tabId, null, null, 'settings')
+    })
+  return {
+    id: 'export-browser',
+    heading: 'Move to another browser',
+    description:
+      'Every browser imports these two files: in Edge or Chrome, Settings, then Import browser data; in Firefox, Bookmarks, then Import from HTML, and Passwords, then Import from a file.',
+    layouts: MOUSE,
+    rows
   }
 }
 

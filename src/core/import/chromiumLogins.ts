@@ -8,8 +8,10 @@ import type { ImportedLogin, ImportedLogins } from './types'
  * On Linux and macOS that is AES-128-CBC with a key PBKDF2-SHA1 derives from a secret: the
  * fixed `peanuts` for `v10` rows saved without a keyring (1 iteration), the keyring's "Chrome
  * Safe Storage" entry for Linux `v11` rows (1 iteration) and for every macOS `v10` row (1003
- * iterations). Windows seals with DPAPI (and, since Chrome 127, app-bound `v20`), which no
- * other process can undo: those profiles offer no passwords and point at Chrome's CSV export.
+ * iterations). On Windows `v10` is AES-256-GCM under a key `Local State` keeps sealed with the
+ * user's DPAPI, which any process of the same Windows user may open (the host's `unprotectData`);
+ * rows from before Chrome 80 are DPAPI blobs themselves. Chrome 127+ seals new rows app-bound
+ * (`v20`) through a service only Chrome may call: those stay unreadable and point at the CSV.
  */
 
 export const CHROMIUM_LOGINS_SQL = `SELECT * FROM logins ORDER BY rowid`
@@ -25,6 +27,51 @@ export const MAC_ITERATIONS = 1003
 export interface ChromiumKeys {
   v10: CryptoKey | null
   v11: CryptoKey | null
+  /** Windows: the AES-256-GCM key `v10` rows are sealed with (`Local State`'s, DPAPI-opened). */
+  gcm?: CryptoKey | null
+  /** Windows: open a bare DPAPI blob (rows from before Chrome 80). */
+  dpapi?: ((blob: Uint8Array) => Promise<Uint8Array | null>) | null
+}
+
+/** A DPAPI blob's first bytes: version 1, then the provider GUID df9d8cd0-1501-11d1-8c7a-00c04fc297eb. */
+const DPAPI_HEADER = [0x01, 0x00, 0x00, 0x00, 0xd0, 0x8c, 0x9d, 0xdf]
+const GCM_NONCE = 12
+const GCM_TAG = 16
+
+function isDpapiBlob(blob: Uint8Array): boolean {
+  return blob.length > DPAPI_HEADER.length && DPAPI_HEADER.every((b, i) => blob[i] === b)
+}
+
+/**
+ * The AES key a Windows profile seals `v10` rows with: `os_crypt.encrypted_key` in `Local State`,
+ * base64 of "DPAPI" + a DPAPI blob, opened by the host. Null when the text holds none, the
+ * host cannot open DPAPI, or the blob is not the current user's.
+ */
+export async function windowsChromiumKey(
+  localState: string | null,
+  unprotect: ((blob: Uint8Array) => Promise<Uint8Array | null>) | null | undefined
+): Promise<CryptoKey | null> {
+  if (!localState || !unprotect) return null
+  let encoded: unknown
+  try {
+    encoded = (JSON.parse(localState) as { os_crypt?: { encrypted_key?: unknown } })?.os_crypt
+      ?.encrypted_key
+  } catch {
+    return null
+  }
+  if (typeof encoded !== 'string' || !encoded) return null
+  let wrapped: Uint8Array
+  try {
+    wrapped = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))
+  } catch {
+    return null
+  }
+  if (String.fromCharCode(...wrapped.subarray(0, 5)) !== 'DPAPI') return null
+  const raw = await unprotect(wrapped.subarray(5)).catch(() => null)
+  if (!raw || raw.length !== 32) return null
+  return globalThis.crypto.subtle.importKey('raw', copy(raw), { name: 'AES-GCM' }, false, [
+    'decrypt'
+  ])
 }
 
 export async function deriveChromiumKey(secret: string, iterations: number): Promise<CryptoKey> {
@@ -54,6 +101,47 @@ export async function chromiumKeys(os: PlatformOs, secret: string | null): Promi
   return { v10: null, v11: null }
 }
 
+/**
+ * One OSCrypt value opened to its bytes (a password, a cookie), or null when it cannot be opened
+ * here. Empty in, empty out.
+ */
+export async function decryptOsCrypt(
+  blob: Uint8Array,
+  keys: ChromiumKeys
+): Promise<Uint8Array | null> {
+  if (blob.length === 0) return new Uint8Array(0)
+  const prefix = String.fromCharCode(blob[0], blob[1], blob[2])
+  if (prefix === 'v10' && keys.gcm) {
+    const body = blob.subarray(3)
+    if (body.length < GCM_NONCE + GCM_TAG) return null
+    try {
+      const plain = await globalThis.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: copy(body.subarray(0, GCM_NONCE)) },
+        keys.gcm,
+        copy(body.subarray(GCM_NONCE))
+      )
+      return new Uint8Array(plain)
+    } catch {
+      return null
+    }
+  }
+  if (keys.dpapi && isDpapiBlob(blob)) return keys.dpapi(blob).catch(() => null)
+  const key = prefix === 'v10' ? keys.v10 : prefix === 'v11' ? keys.v11 : null
+  if (!key) return null
+  const ciphertext = blob.subarray(3)
+  if (ciphertext.length === 0 || ciphertext.length % 16 !== 0) return null
+  try {
+    const plain = await globalThis.crypto.subtle.decrypt(
+      { name: 'AES-CBC', iv: IV },
+      key,
+      copy(ciphertext)
+    )
+    return new Uint8Array(plain)
+  } catch {
+    return null
+  }
+}
+
 /** The password of one row, or null when it cannot be opened here. */
 export async function decryptChromiumPassword(
   blob: Uint8Array,
@@ -61,6 +149,10 @@ export async function decryptChromiumPassword(
 ): Promise<string | null> {
   if (blob.length === 0) return ''
   const prefix = String.fromCharCode(blob[0], blob[1], blob[2])
+  if ((prefix === 'v10' && keys.gcm) || (keys.dpapi && isDpapiBlob(blob))) {
+    const opened = await decryptOsCrypt(blob, keys)
+    return opened ? new TextDecoder().decode(opened) : null
+  }
   const key = prefix === 'v10' ? keys.v10 : prefix === 'v11' ? keys.v11 : null
   if (!key) {
     // Neither prefix: a DPAPI blob (Windows), app-bound `v20`, or a plaintext row from a very

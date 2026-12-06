@@ -1,27 +1,37 @@
 import type { ImportKind, ImportSource, Platform as PlatformOs } from '../../shared/types'
 import type { ImportHost } from '../platform'
+import { chromiumExtensions } from './extras'
 import {
+  ARC_WINDOWS_PACKAGE_PREFIX,
   BROWSER_NAMES,
+  CHROMIUM_BROWSERS,
   CHROMIUM_FILES,
+  FIREFOX_BROWSERS,
   FIREFOX_FILES,
   SAFARI_FILES,
+  arcSidebarPath,
+  chromiumInstalls,
   chromiumLockPaths,
-  chromiumUserDataDirs,
+  familyOf,
   firefoxLockPaths,
   firefoxRoots,
   joinPath,
+  localAppData,
   looksLikeChromiumProfileDir,
   parseLocalState,
   parseProfilesIni,
   safariDir,
   type ChromiumBrowser,
+  type FirefoxBrowser,
   type ImportEnvironment
 } from './locations'
 
 /**
- * Finding what an import can come from: every Chrome, Chromium, Edge and Firefox profile on the
- * machine (Safari on macOS), what each holds, and whether its browser is running. Probed afresh
- * on every `import.sources`, so a browser closed since the dialog opened is seen closed.
+ * Finding what an import can come from: every Chromium-family profile (Chrome, Edge, Brave, Arc,
+ * Vivaldi, Opera, Chromium) and Firefox-family profile (Firefox, Zen, LibreWolf, Waterfox,
+ * Floorp) on the machine, Safari on macOS, what each holds, and whether its browser is running.
+ * Probed afresh on every `import.sources`, so a browser closed since the dialog opened is seen
+ * closed.
  */
 
 export interface DiscoveryOptions {
@@ -30,6 +40,10 @@ export interface DiscoveryOptions {
   historyWritable: boolean
   /** The credential vault exists on this host (`capabilities.passwords`). */
   passwordsAvailable: boolean
+  /** Open tabs can become spaces (every desktop host; off in tests that predate it). */
+  tabsWritable?: boolean
+  /** Extensions can be installed from the Chrome Web Store and Edge Add-ons. */
+  extensionsInstallable?: boolean
 }
 
 export const FILE_SOURCE_IDS = { bookmarks: 'file:bookmarks', passwords: 'file:passwords' } as const
@@ -40,6 +54,7 @@ export function fileSources(passwordsAvailable: boolean): ImportSource[] {
     {
       id: FILE_SOURCE_IDS.bookmarks,
       browser: 'file',
+      family: 'file',
       browserName: 'Bookmarks HTML file',
       profileId: 'bookmarks',
       name: 'Bookmarks HTML file',
@@ -53,6 +68,7 @@ export function fileSources(passwordsAvailable: boolean): ImportSource[] {
     sources.push({
       id: FILE_SOURCE_IDS.passwords,
       browser: 'file',
+      family: 'file',
       browserName: 'Passwords CSV file',
       profileId: 'passwords',
       name: 'Passwords CSV file',
@@ -66,17 +82,22 @@ export function fileSources(passwordsAvailable: boolean): ImportSource[] {
 
 /** The way round for passwords a source keeps where no other app can read them. */
 export function passwordLimit(
-  browser: ChromiumBrowser | 'firefox' | 'safari',
+  browser: ChromiumBrowser | FirefoxBrowser | 'safari',
   os: PlatformOs
 ): string {
   const name = BROWSER_NAMES[browser]
-  if (browser === 'firefox')
-    return `This Firefox profile has no saved passwords to read. If Firefox keeps yours elsewhere, export them from Firefox (Passwords, then Export passwords) and import the CSV file here.`
+  if (familyOf(browser) === 'firefox')
+    return `This ${name} profile has no saved passwords to read. If ${name} keeps yours elsewhere, export them from ${name} (Passwords, then Export passwords) and import the CSV file here.`
   if (browser === 'safari')
     return `Safari keeps its passwords in the Keychain. Export them from Safari (File, Export, Passwords) and import the CSV file here.`
   if (os === 'win32')
     return `${name} protects its passwords with your Windows account, so they cannot be read from here. Export them from ${name} (Passwords, then Export passwords) and import the CSV file here.`
   return `${name}'s passwords could not be read.`
+}
+
+/** Firefox add-ons are not Chrome extensions: the way round is the same add-on's Chrome version. */
+export function extensionLimit(browser: FirefoxBrowser | 'safari'): string {
+  return `${BROWSER_NAMES[browser]} add-ons do not run in Zenium. Most have a Chrome version: find them in the Chrome Web Store from Settings, Extensions.`
 }
 
 /** Any of the lock markers present means the browser is (or crashed while) running. */
@@ -101,6 +122,24 @@ async function readTextOrNull(host: ImportHost, path: string): Promise<string | 
   }
 }
 
+/** Arc's Windows package folders (`TheBrowserCompany.Arc_<hash>`). */
+async function arcPackages(host: ImportHost, env: ImportEnvironment): Promise<string[]> {
+  if (env.os !== 'win32') return []
+  const names = await host.list(joinPath(localAppData(env), 'Packages'))
+  return names.filter((n) => n.startsWith(ARC_WINDOWS_PACKAGE_PREFIX))
+}
+
+/** Whether a Chromium profile has a session log to read tabs from. */
+async function hasChromiumSession(host: ImportHost, profile: string): Promise<boolean> {
+  for (const dir of [CHROMIUM_FILES.sessions, CHROMIUM_FILES.encryptedSessions]) {
+    const sessions = await host.list(joinPath(profile, dir))
+    if (sessions.some((n) => /^Session_\d+$/.test(n))) return true
+  }
+  for (const name of CHROMIUM_FILES.legacySessions)
+    if (await isFile(host, joinPath(profile, name))) return true
+  return false
+}
+
 async function chromiumSources(
   host: ImportHost,
   browser: ChromiumBrowser,
@@ -108,17 +147,30 @@ async function chromiumSources(
   options: DiscoveryOptions
 ): Promise<ImportSource[]> {
   const sources: ImportSource[] = []
-  for (const userData of chromiumUserDataDirs(browser, env)) {
+  const installs = chromiumInstalls(browser, env, await arcPackages(host, env))
+  for (const install of installs) {
+    const userData = install.userData
     if (!(await isDir(host, userData))) continue
     const running = await isRunning(host, chromiumLockPaths(userData, options.os))
-    const localState = await readTextOrNull(host, joinPath(userData, 'Local State'))
-    let profiles = localState ? parseLocalState(localState).profiles : []
-    if (profiles.length === 0) {
-      const names = (await host.list(userData)).filter(looksLikeChromiumProfileDir).sort()
-      profiles = names.map((dir) => ({ dir, name: dir }))
+    let profiles: { dir: string; name: string; email?: string }[]
+    if (install.single) {
+      profiles = [{ dir: '', name: BROWSER_NAMES[browser] }]
+    } else {
+      const localState = await readTextOrNull(host, joinPath(userData, 'Local State'))
+      profiles = localState ? parseLocalState(localState).profiles : []
+      if (profiles.length === 0) {
+        const names = (await host.list(userData)).filter(looksLikeChromiumProfileDir).sort()
+        profiles = names.map((dir) => ({ dir, name: dir }))
+      }
     }
+    // Arc's sidebar is the install's, not a profile's: offered with the first profile.
+    const arcSidebar =
+      browser === 'arc' && (await isFile(host, arcSidebarPath(userData)))
+        ? arcSidebarPath(userData)
+        : null
+    let first = true
     for (const profile of profiles) {
-      const path = joinPath(userData, profile.dir)
+      const path = profile.dir ? joinPath(userData, profile.dir) : userData
       if (!(await isDir(host, path))) continue
       const kinds: ImportKind[] = []
       const limits: ImportSource['limits'] = {}
@@ -128,23 +180,42 @@ async function chromiumSources(
       let hasLogins = false
       for (const file of CHROMIUM_FILES.logins)
         if (await isFile(host, joinPath(path, file))) hasLogins = true
+      // Windows seals with the user's DPAPI, which a host that can call it opens.
+      const canOpenSealed = options.os !== 'win32' || typeof host.unprotectData === 'function'
       if (hasLogins && options.passwordsAvailable) {
-        if (options.os === 'win32') limits.passwords = passwordLimit(browser, options.os)
-        else kinds.push('passwords')
+        if (canOpenSealed) kinds.push('passwords')
+        else limits.passwords = passwordLimit(browser, options.os)
+      }
+      if (
+        options.tabsWritable &&
+        (browser === 'arc' ? first && arcSidebar !== null : await hasChromiumSession(host, path))
+      )
+        kinds.push('tabs')
+      if (typeof host.setCookies === 'function' && canOpenSealed) {
+        for (const file of CHROMIUM_FILES.cookies)
+          if (await isFile(host, joinPath(path, file))) {
+            kinds.push('cookies')
+            break
+          }
+      }
+      const webData = await isFile(host, joinPath(path, CHROMIUM_FILES.addresses))
+      if (webData && options.tabsWritable) kinds.push('searchEngines')
+      if (options.extensionsInstallable) {
+        const texts = await Promise.all(
+          CHROMIUM_FILES.preferences.map((f) => readTextOrNull(host, joinPath(path, f)))
+        )
+        if (chromiumExtensions(...texts).extensions.length > 0) kinds.push('extensions')
       }
       // Addresses live in `Web Data` in the clear (no OSCrypt, no DPAPI), so every OS reads them;
       // the vault they go into is the passwords capability's.
-      if (
-        options.passwordsAvailable &&
-        (await isFile(host, joinPath(path, CHROMIUM_FILES.addresses)))
-      )
-        kinds.push('addresses')
+      if (options.passwordsAvailable && webData) kinds.push('addresses')
       if (kinds.length === 0 && Object.keys(limits).length === 0) continue
       const source: ImportSource = {
         id: `${browser}:${path}`,
         browser,
+        family: 'chromium',
         browserName: BROWSER_NAMES[browser],
-        profileId: profile.dir,
+        profileId: profile.dir || BROWSER_NAMES[browser],
         name: profile.name,
         path,
         running,
@@ -153,6 +224,7 @@ async function chromiumSources(
       }
       if (profile.email) source.email = profile.email
       sources.push(source)
+      first = false
     }
   }
   return sources
@@ -160,11 +232,12 @@ async function chromiumSources(
 
 async function firefoxSources(
   host: ImportHost,
+  browser: FirefoxBrowser,
   env: ImportEnvironment,
   options: DiscoveryOptions
 ): Promise<ImportSource[]> {
   const sources: ImportSource[] = []
-  for (const root of firefoxRoots(env)) {
+  for (const root of firefoxRoots(env, browser)) {
     const ini = await readTextOrNull(host, joinPath(root, 'profiles.ini'))
     if (ini === null) continue
     for (const profile of parseProfilesIni(ini, root)) {
@@ -183,13 +256,35 @@ async function firefoxSources(
           (await isFile(host, joinPath(profile.path, FIREFOX_FILES.logins))) &&
           (await isFile(host, joinPath(profile.path, FIREFOX_FILES.key)))
         if (hasLogins) kinds.push('passwords')
-        else limits.passwords = passwordLimit('firefox', options.os)
+        else limits.passwords = passwordLimit(browser, options.os)
       }
+      if (options.tabsWritable) {
+        let session = false
+        for (const file of [...FIREFOX_FILES.zenSessions, ...FIREFOX_FILES.sessions])
+          if (await isFile(host, joinPath(profile.path, file))) session = true
+        if (session) kinds.push('tabs')
+      }
+      if (
+        typeof host.setCookies === 'function' &&
+        (await isFile(host, joinPath(profile.path, FIREFOX_FILES.cookies)))
+      )
+        kinds.push('cookies')
+      if (
+        options.tabsWritable &&
+        (await isFile(host, joinPath(profile.path, FIREFOX_FILES.search)))
+      )
+        kinds.push('searchEngines')
+      if (
+        options.extensionsInstallable &&
+        (await isDir(host, joinPath(profile.path, 'extensions')))
+      )
+        limits.extensions = extensionLimit(browser)
       if (kinds.length === 0) continue
       sources.push({
-        id: `firefox:${profile.path}`,
-        browser: 'firefox',
-        browserName: BROWSER_NAMES.firefox,
+        id: `${browser}:${profile.path}`,
+        browser,
+        family: 'firefox',
+        browserName: BROWSER_NAMES[browser],
         profileId: profile.path.split(/[\\/]/).pop() ?? profile.name,
         name: profile.name,
         path: profile.path,
@@ -224,6 +319,7 @@ async function safariSources(
     {
       id: `safari:${dir}`,
       browser: 'safari',
+      family: 'safari',
       browserName: BROWSER_NAMES.safari,
       profileId: 'Safari',
       name: BROWSER_NAMES.safari,
@@ -236,8 +332,8 @@ async function safariSources(
 }
 
 /**
- * Every source on this machine in the dialog's order (Chrome, Chromium, Edge, Firefox, Safari,
- * then the file sources), each with what it can provide right now.
+ * Every source on this machine in the dialog's order (the Chromium family, the Firefox family,
+ * Safari, then the file sources), each with what it can provide right now.
  */
 export async function discoverSources(
   host: ImportHost | undefined,
@@ -246,9 +342,10 @@ export async function discoverSources(
   const sources: ImportSource[] = []
   if (host) {
     const env: ImportEnvironment = { os: options.os, homeDir: host.homeDir, env: host.env }
-    for (const browser of ['chrome', 'chromium', 'edge'] as const)
+    for (const browser of CHROMIUM_BROWSERS)
       sources.push(...(await chromiumSources(host, browser, env, options)))
-    sources.push(...(await firefoxSources(host, env, options)))
+    for (const browser of FIREFOX_BROWSERS)
+      sources.push(...(await firefoxSources(host, browser, env, options)))
     sources.push(...(await safariSources(host, env, options)))
   }
   sources.push(...fileSources(options.passwordsAvailable))

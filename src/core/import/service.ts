@@ -5,13 +5,40 @@ import type {
   ImportSource
 } from '../../shared/types'
 import { parseNetscapeHtml, type NetscapeDocument } from '../../shared/netscape'
+import { DEFAULT_CONTAINER_ID } from '../../shared/types'
 import type { Browser } from '../browser'
 import type { ImportDatabase, ImportHost } from '../platform'
 import type { ZenWindow } from '../window'
 import { parseImport } from '../credentials/csv'
 import { chromiumAddresses, dedupeAddresses } from './chromiumAddresses'
 import { parseChromiumBookmarks } from './chromiumBookmarks'
-import { chromiumKeys, chromiumLogins } from './chromiumLogins'
+import {
+  chromiumKeys,
+  chromiumLogins,
+  windowsChromiumKey,
+  type ChromiumKeys
+} from './chromiumLogins'
+import {
+  chromiumCookies,
+  chromiumExtensions,
+  chromiumSearchEngines,
+  firefoxCookies,
+  firefoxSearchEngines,
+  type ImportedCookies,
+  type ImportedSearchEngines
+} from './extras'
+import { writeSession } from './sessionSink'
+import {
+  SNSS_ENCRYPTED_VERSION,
+  SessionFormatError,
+  arcSession,
+  chromiumSession,
+  decodeSessionJson,
+  firefoxSession,
+  readEncryptedSnssCommands,
+  snssVersion,
+  type ImportedSession
+} from './sessions'
 import { FirefoxLoginsError, deriveFirefoxKey, firefoxLogins } from './firefoxLogins'
 import {
   decodeFirefoxBackup,
@@ -31,6 +58,10 @@ import {
   FIREFOX_FILES,
   IMPORTED_FOLDER_TITLES,
   SAFARI_FILES,
+  SHORT_NAMES,
+  arcSidebarPath,
+  dirName,
+  isChromium,
   joinPath,
   sqliteCompanions
 } from './locations'
@@ -46,7 +77,16 @@ import {
 /** A bookmarks HTML with its favicons inline runs to tens of megabytes; Chrome reads it whole. */
 export const MAX_IMPORT_FILE_BYTES = 64 * 1024 * 1024
 
-export const KIND_ORDER: ImportKind[] = ['bookmarks', 'history', 'passwords', 'addresses']
+export const KIND_ORDER: ImportKind[] = [
+  'bookmarks',
+  'history',
+  'passwords',
+  'tabs',
+  'cookies',
+  'searchEngines',
+  'extensions',
+  'addresses'
+]
 
 /** Chrome's importer lock dialog, Zenium's wording: the browser named, the way out stated. */
 export function lockedMessage(browserName: string): string {
@@ -132,7 +172,9 @@ export class ImportService {
     return discoverSources(this.host, {
       os: this.browser.platform.info.os,
       historyWritable: historyImportSink(this.browser.history) !== null,
-      passwordsAvailable: this.browser.platform.capabilities.passwords
+      passwordsAvailable: this.browser.platform.capabilities.passwords,
+      tabsWritable: true,
+      extensionsInstallable: typeof this.browser.extensions?.installImported === 'function'
     })
   }
 
@@ -174,7 +216,7 @@ export class ImportService {
     this.publish()
     try {
       if (source.browser === 'file') await this.runFile(progress, win)
-      else await this.runBrowser(progress, abort.signal, options.primaryPassword ?? '')
+      else await this.runBrowser(progress, abort.signal, options.primaryPassword ?? '', win)
       progress.status = abort.signal.aborted ? 'cancelled' : progress.error ? 'failed' : 'done'
     } catch (error) {
       progress.status = 'failed'
@@ -211,7 +253,8 @@ export class ImportService {
   private async runBrowser(
     progress: ImportProgress,
     signal: AbortSignal,
-    primaryPassword: string
+    primaryPassword: string,
+    win?: ZenWindow
   ): Promise<void> {
     const { source } = progress
     for (const kind of progress.kinds) {
@@ -224,6 +267,10 @@ export class ImportService {
         if (kind === 'bookmarks') await this.importBookmarks(source, outcome, progress)
         else if (kind === 'history') await this.importHistory(source, outcome)
         else if (kind === 'addresses') await this.importAddresses(source, outcome)
+        else if (kind === 'tabs') await this.importTabs(source, outcome, win)
+        else if (kind === 'cookies') await this.importCookies(source, outcome)
+        else if (kind === 'searchEngines') await this.importSearchEngines(source, outcome, win)
+        else if (kind === 'extensions') await this.importExtensions(source, outcome)
         else await this.importPasswords(source, outcome, primaryPassword)
       } catch (error) {
         outcome.error = messageOf(error)
@@ -268,10 +315,8 @@ export class ImportService {
     source: ImportSource
   ): Promise<{ result: ImportedBookmarks; note?: string }> {
     const host = this.requireHost()
-    switch (source.browser) {
-      case 'chrome':
-      case 'chromium':
-      case 'edge': {
+    switch (source.family) {
+      case 'chromium': {
         const text = await this.readText(source, joinPath(source.path, CHROMIUM_FILES.bookmarks))
         return { result: parseChromiumBookmarks(text, this.now()) }
       }
@@ -314,10 +359,8 @@ export class ImportService {
     if (!sink)
       throw new ImportError('Browsing history cannot be imported on this version of Zenium.')
     let read: ImportedVisits
-    switch (source.browser) {
-      case 'chrome':
+    switch (source.family) {
       case 'chromium':
-      case 'edge':
         read = await this.withDatabase(
           source,
           joinPath(source.path, CHROMIUM_FILES.history),
@@ -352,18 +395,17 @@ export class ImportService {
     outcome: ImportKindOutcome,
     primaryPassword: string
   ): Promise<void> {
-    if (source.browser === 'firefox') {
+    if (source.family === 'firefox') {
       await this.importFirefoxPasswords(source, outcome, primaryPassword)
       return
     }
     const host = this.requireHost()
-    if (source.browser !== 'chrome' && source.browser !== 'chromium' && source.browser !== 'edge')
+    if (!isChromium(source.browser))
       throw new ImportError(source.limits.passwords ?? 'This source has no passwords to import.')
     const os = this.browser.platform.info.os
-    if (os !== 'linux' && os !== 'darwin')
+    if (os !== 'linux' && os !== 'darwin' && !(os === 'win32' && host.unprotectData))
       throw new ImportError(source.limits.passwords ?? 'Passwords cannot be read on this system.')
-    const secret = await host.safeStorageSecret(source.browser).catch(() => null)
-    const keys = await chromiumKeys(os, secret)
+    const { keys, secret } = await this.chromiumKeysFor(source)
     const read: ImportedLogins = { logins: [], unreadable: 0, invalid: 0 }
     let found = false
     for (const file of CHROMIUM_FILES.logins) {
@@ -381,7 +423,9 @@ export class ImportService {
       throw new ImportError(`${source.browserName} has no saved passwords in this profile.`)
     outcome.unreadable += read.unreadable
     outcome.invalid += read.invalid
-    if (read.unreadable > 0 && !secret)
+    if (read.unreadable > 0 && os === 'win32')
+      outcome.note = appBoundNote(read.unreadable, 'password', source.browserName)
+    else if (read.unreadable > 0 && !secret)
       outcome.note =
         os === 'darwin'
           ? `${read.unreadable} ${plural(read.unreadable, 'password')} could not be opened: the Keychain did not give up ${source.browserName}'s Safe Storage key.`
@@ -474,6 +518,238 @@ export class ImportService {
     outcome.imported += deduped.addresses.length
   }
 
+  /**
+   * The keys a Chromium profile's sealed values open with on this OS: the keyring secret on
+   * Linux and macOS, `Local State`'s DPAPI-sealed AES key on Windows (beside the profile, or the
+   * profile's own for Opera, whose data directory is its one profile).
+   */
+  private async chromiumKeysFor(
+    source: ImportSource
+  ): Promise<{ keys: ChromiumKeys; secret: string | null }> {
+    const host = this.requireHost()
+    const os = this.browser.platform.info.os
+    if (!isChromium(source.browser)) return { keys: { v10: null, v11: null }, secret: null }
+    if (os === 'win32') {
+      const unprotect = host.unprotectData?.bind(host) ?? null
+      let localState: string | null = null
+      for (const dir of [dirName(source.path), source.path]) {
+        localState = await host.readText(joinPath(dir, 'Local State')).catch(() => null)
+        if (localState) break
+      }
+      const gcm = await windowsChromiumKey(localState, unprotect)
+      return { keys: { v10: null, v11: null, gcm, dpapi: unprotect }, secret: null }
+    }
+    const secret = await host.safeStorageSecret(source.browser).catch(() => null)
+    return { keys: await chromiumKeys(os, secret), secret }
+  }
+
+  /**
+   * Open tabs (and Zen's and Arc's spaces, pinned tabs, folders, essentials) as Zenium spaces,
+   * every tab asleep until opened. Read from the browser's own session files, never written.
+   */
+  private async importTabs(
+    source: ImportSource,
+    outcome: ImportKindOutcome,
+    win?: ZenWindow
+  ): Promise<void> {
+    const session = await this.readSession(source)
+    outcome.invalid += session.skipped
+    if (session.spaces.length === 0 && session.essentials.length === 0)
+      throw new ImportError(`${source.browserName} has no open tabs to bring over.`)
+    const written = writeSession(this.browser, session, win)
+    outcome.imported += written.imported
+    outcome.duplicates += written.duplicates
+  }
+
+  private async readSession(source: ImportSource): Promise<ImportedSession> {
+    const host = this.requireHost()
+    const name = SHORT_NAMES[source.browser]
+    try {
+      if (source.browser === 'arc') {
+        const text = await this.readText(source, arcSidebarPath(dirName(source.path)))
+        return arcSession(JSON.parse(text))
+      }
+      if (source.family === 'chromium') {
+        // The newest log of either directory; a sealed one needs the profile's keys, and the
+        // plain one is the way round when they will not open it.
+        const logs: Array<{ path: string; stamp: string; sealed: boolean }> = []
+        for (const [dirName_, sealed] of [
+          [CHROMIUM_FILES.encryptedSessions, true],
+          [CHROMIUM_FILES.sessions, false]
+        ] as const) {
+          const dir = joinPath(source.path, dirName_)
+          for (const name of await host.list(dir))
+            if (/^Session_\d+$/.test(name))
+              logs.push({
+                path: joinPath(dir, name),
+                stamp: name.slice(8).padStart(20, '0'),
+                sealed
+              })
+        }
+        logs.sort((a, b) =>
+          a.stamp === b.stamp ? Number(a.sealed) - Number(b.sealed) : a.stamp < b.stamp ? 1 : -1
+        )
+        for (const name of CHROMIUM_FILES.legacySessions)
+          logs.push({ path: joinPath(source.path, name), stamp: '', sealed: false })
+        let lastError: unknown = null
+        for (const log of logs) {
+          if ((await host.stat(log.path)) !== 'file') continue
+          const bytes = await this.readBytes(source, log.path)
+          try {
+            if (snssVersion(bytes) === SNSS_ENCRYPTED_VERSION) {
+              const { keys } = await this.chromiumKeysFor(source)
+              return chromiumSession(await readEncryptedSnssCommands(bytes, keys), name)
+            }
+            return chromiumSession(bytes, name)
+          } catch (error) {
+            if (!(error instanceof SessionFormatError)) throw error
+            lastError = error
+          }
+        }
+        if (lastError) throw lastError
+        throw new ImportError(`${source.browserName} has no saved session in this profile.`)
+      }
+      if (source.family === 'firefox') {
+        let zen: unknown
+        for (const file of FIREFOX_FILES.zenSessions) {
+          const path = joinPath(source.path, file)
+          if ((await host.stat(path)) !== 'file') continue
+          zen = decodeSessionJson(await this.readBytes(source, path))
+          break
+        }
+        // A running browser's own file is the last exit's; its recovery copy is the live one.
+        const files = source.running
+          ? [...FIREFOX_FILES.sessions.slice(1), FIREFOX_FILES.sessions[0]]
+          : [...FIREFOX_FILES.sessions]
+        let store: unknown = null
+        for (const file of files) {
+          const path = joinPath(source.path, file)
+          if ((await host.stat(path)) !== 'file') continue
+          store = decodeSessionJson(await this.readBytes(source, path))
+          break
+        }
+        if (store === null && zen === undefined)
+          throw new ImportError(`${source.browserName} has no saved session in this profile.`)
+        return firefoxSession(store, name, zen)
+      }
+    } catch (error) {
+      if (error instanceof SessionFormatError || error instanceof SyntaxError)
+        throw new ImportError(
+          `${source.browserName}'s open tabs could not be read: ${error.message}`
+        )
+      throw error
+    }
+    throw new ImportError('This source has no open tabs.')
+  }
+
+  /** The profile's cookies into the default container's jar, so its sites stay signed in. */
+  private async importCookies(source: ImportSource, outcome: ImportKindOutcome): Promise<void> {
+    const host = this.requireHost()
+    if (!host.setCookies) throw new ImportError('Cookies cannot be imported on this device.')
+    let read: ImportedCookies
+    if (source.family === 'firefox') {
+      read = await this.withDatabase(source, joinPath(source.path, FIREFOX_FILES.cookies), (db) =>
+        firefoxCookies(db, this.now())
+      )
+    } else {
+      const { keys } = await this.chromiumKeysFor(source)
+      let path: string | null = null
+      for (const file of CHROMIUM_FILES.cookies) {
+        const candidate = joinPath(source.path, file)
+        if ((await host.stat(candidate)) === 'file') {
+          path = candidate
+          break
+        }
+      }
+      if (!path) throw new ImportError(`${source.browserName} has no cookies in this profile.`)
+      read = await this.withDatabase(source, path, (db) => chromiumCookies(db, keys, this.now()))
+    }
+    outcome.unreadable += read.unreadable
+    outcome.invalid += read.invalid
+    if (read.unreadable > 0 && this.browser.platform.info.os === 'win32')
+      outcome.note = appBoundNote(read.unreadable, 'cookie', source.browserName)
+    if (read.cookies.length === 0) return
+    const written = await host.setCookies(DEFAULT_CONTAINER_ID, read.cookies)
+    outcome.imported += written
+    outcome.invalid += read.cookies.length - written
+  }
+
+  /** The search engines the user added there, as Zenium's own engines (already-known ones skipped). */
+  private async importSearchEngines(
+    source: ImportSource,
+    outcome: ImportKindOutcome,
+    win?: ZenWindow
+  ): Promise<void> {
+    let read: ImportedSearchEngines
+    if (source.family === 'firefox') {
+      const bytes = await this.readBytes(source, joinPath(source.path, FIREFOX_FILES.search))
+      try {
+        read = firefoxSearchEngines(bytes)
+      } catch (error) {
+        throw new ImportError(
+          `${source.browserName}'s search engines could not be read: ${messageOf(error)}`
+        )
+      }
+    } else {
+      read = await this.withDatabase(
+        source,
+        joinPath(source.path, CHROMIUM_FILES.searchEngines),
+        (db) => chromiumSearchEngines(db)
+      )
+    }
+    outcome.invalid += read.skipped
+    const target = win ?? this.browser.focusedWindow()
+    const known = (): { urls: Set<string>; names: Set<string> } => ({
+      urls: new Set(this.browser.state.searchEngines.map((e) => e.searchUrl.toLowerCase())),
+      names: new Set(this.browser.state.searchEngines.map((e) => e.name.toLowerCase()))
+    })
+    for (const engine of read.engines) {
+      const { urls, names } = known()
+      if (urls.has(engine.url.toLowerCase()) || names.has(engine.name.toLowerCase())) {
+        outcome.duplicates += 1
+        continue
+      }
+      try {
+        this.browser.searchEngines.add(engine.name, engine.url, target, engine.keyword)
+        outcome.imported += 1
+      } catch {
+        // The shortcut is another engine's here: keep the engine, with a shortcut of its own.
+        try {
+          this.browser.searchEngines.add(engine.name, engine.url, target)
+          outcome.imported += 1
+        } catch {
+          outcome.invalid += 1
+        }
+      }
+    }
+  }
+
+  /** The profile's store extensions, installed again from their store, one after another. */
+  private async importExtensions(source: ImportSource, outcome: ImportKindOutcome): Promise<void> {
+    const install = this.browser.extensions?.installImported?.bind(this.browser.extensions)
+    if (!install) throw new ImportError('Extensions cannot be installed on this device.')
+    const host = this.requireHost()
+    const texts = await Promise.all(
+      CHROMIUM_FILES.preferences.map((f) =>
+        host.readText(joinPath(source.path, f)).catch(() => null)
+      )
+    )
+    const read = chromiumExtensions(...texts)
+    outcome.invalid += read.skipped
+    const failed: string[] = []
+    for (const extension of read.extensions) {
+      const result = await install(extension.id, extension.store)
+      if (result === 'installed') outcome.imported += 1
+      else if (result === 'present') outcome.duplicates += 1
+      else {
+        outcome.unreadable += 1
+        failed.push(extension.name)
+      }
+    }
+    if (failed.length)
+      outcome.note = `Could not install ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}. They may have left the store; try them from Settings, Extensions.`
+  }
+
   private async ensureVaultUnlocked(): Promise<void> {
     const passwords = this.browser.passwords
     if (passwords.store.unlocked()) return
@@ -494,7 +770,7 @@ export class ImportService {
 
   /** Firefox's databases are held exclusively while Firefox runs: refuse up front, as Chrome does. */
   private refuseIfRunning(source: ImportSource): void {
-    if (source.browser === 'firefox' && source.running)
+    if (source.family === 'firefox' && source.running)
       throw new ImportError(lockedMessage(source.browserName), true)
   }
 
@@ -636,6 +912,17 @@ export class ImportService {
 
 function fileLabel(path: string): string {
   return path.split(/[\\/]/).pop() ?? path
+}
+
+/**
+ * Chrome 127+ on Windows seals new passwords and cookies "app-bound" (`v20`), through a service
+ * only Chrome itself may call. Those stay behind; the way round is the browser's own export.
+ */
+function appBoundNote(n: number, word: string, browserName: string): string {
+  const things = `${n} ${plural(n, word)}`
+  return word === 'password'
+    ? `${things} could not be opened: ${browserName} locks newer passwords to itself. Export them from ${browserName} (Passwords, then Export passwords) and import the CSV file here.`
+    : `${things} could not be opened: ${browserName} locks newer cookies to itself. Sign in to those sites again in Zenium.`
 }
 
 function plural(n: number, word: string): string {

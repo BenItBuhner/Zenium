@@ -37,7 +37,7 @@ import {
  */
 
 function source(patch: Partial<ImportSource> & Pick<ImportSource, 'id' | 'browser'>): ImportSource {
-  const names: Record<ImportSource['browser'], string> = {
+  const names: Partial<Record<ImportSource['browser'], string>> = {
     chrome: 'Google Chrome',
     chromium: 'Chromium',
     edge: 'Microsoft Edge',
@@ -45,10 +45,19 @@ function source(patch: Partial<ImportSource> & Pick<ImportSource, 'id' | 'browse
     safari: 'Safari',
     file: 'Bookmarks HTML file'
   }
+  const families = {
+    chrome: 'chromium',
+    chromium: 'chromium',
+    edge: 'chromium',
+    firefox: 'firefox',
+    safari: 'safari',
+    file: 'file'
+  } as const
   return {
-    browserName: names[patch.browser],
+    family: families[patch.browser as keyof typeof families] ?? 'chromium',
+    browserName: names[patch.browser]!,
     profileId: patch.id.split(':')[1] ?? '',
-    name: names[patch.browser],
+    name: names[patch.browser]!,
     path: `/home/u/.config/${patch.browser}/${patch.id.split(':')[1] ?? ''}`,
     running: false,
     kinds: ['bookmarks', 'history', 'passwords', 'addresses'],
@@ -85,6 +94,7 @@ const SAFARI = source({
 const HTML = source({
   id: FILE_SOURCE.bookmarks,
   browser: 'file',
+  family: 'file',
   browserName: 'Bookmarks HTML file',
   name: 'Bookmarks HTML file',
   profileId: '',
@@ -94,6 +104,7 @@ const HTML = source({
 const CSV = source({
   id: FILE_SOURCE.passwords,
   browser: 'file',
+  family: 'file',
   browserName: 'Passwords CSV file',
   name: 'Passwords CSV file',
   profileId: '',
