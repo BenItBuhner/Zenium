@@ -85,6 +85,22 @@ const UNPROTECT_SCRIPT =
   "$o=[Security.Cryptography.ProtectedData]::Unprotect($b,$null,'CurrentUser');" +
   '[Console]::Out.Write([Convert]::ToBase64String($o))'
 
+/**
+ * Windows: a running Chrome or Firefox opens its lock file without sharing, so anyone else's
+ * open fails with a sharing violation (EBUSY, sometimes reported as EPERM or EACCES). A lock
+ * file that opens is one a crashed or killed browser left behind.
+ */
+export async function lockFileHeld(path: string): Promise<boolean> {
+  try {
+    const handle = await fs.open(path, 'r+')
+    await handle.close()
+    return false
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    return code === 'EBUSY' || code === 'EPERM' || code === 'EACCES'
+  }
+}
+
 export class ElectronImportHost implements ImportHost {
   readonly homeDir: string
   readonly env: Readonly<Record<string, string | undefined>>
@@ -93,6 +109,7 @@ export class ElectronImportHost implements ImportHost {
   private readonly exec: Exec
   private writeCookies: CookieWriter | null
   readonly unprotectData?: (blob: Uint8Array) => Promise<Uint8Array | null>
+  readonly lockHeld?: (path: string) => Promise<boolean>
   /** Set once the cookie writer is known (`connectCookies`); see `ImportHost.setCookies`. */
   setCookies?: (containerId: string, cookies: readonly ImportedCookie[]) => Promise<number>
 
@@ -104,7 +121,10 @@ export class ElectronImportHost implements ImportHost {
     this.exec = options.exec ?? runQuietly
     this.writeCookies = options.writeCookies ?? null
     if (this.writeCookies) this.setCookies = (id, cookies) => this.writeCookies!(id, cookies)
-    if (this.os === 'win32') this.unprotectData = (blob) => this.unprotect(blob)
+    if (this.os === 'win32') {
+      this.unprotectData = (blob) => this.unprotect(blob)
+      this.lockHeld = (path) => lockFileHeld(path)
+    }
   }
 
   /** The session manager's cookie writer, given once it exists. */

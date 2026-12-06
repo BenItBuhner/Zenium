@@ -77,6 +77,9 @@ jobs:
           Start-Sleep 10
           Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
           Get-ChildItem "$env:APPDATA\Mozilla\Firefox\Profiles" -Recurse -Depth 1 -Name -Include *.jsonlz4,cookies.sqlite,places.sqlite,sessionstore-backups
+          Start-Sleep -Seconds 3
+          Write-Host "firefox processes left: $((Get-Process firefox -ErrorAction SilentlyContinue).Count)"
+          Get-ChildItem "$env:APPDATA\Mozilla\Firefox\Profiles\*\parent.lock", "$env:APPDATA\Mozilla\Firefox\Profiles\*\sessionstore-backups\*" -Name -ErrorAction SilentlyContinue
       - name: Seed a login and a search engine into Edge
         run: node .github/smoke/seed-real-profile.mjs "$env:LOCALAPPDATA\Microsoft\Edge\User Data"
       - name: Import from the real profiles

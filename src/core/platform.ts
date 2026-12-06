@@ -3433,6 +3433,12 @@ export interface ImportHost {
    */
   unprotectData?(blob: Uint8Array): Promise<Uint8Array | null>
   /**
+   * Windows: whether a running program holds the lock file at `path` open. A browser that
+   * crashed or was killed can leave its lock file behind, so there the file being present does
+   * not mean the browser is open. Absent elsewhere, where the file's presence is the answer.
+   */
+  lockHeld?(path: string): Promise<boolean>
+  /**
    * Write imported cookies into a container's cookie jar; resolves with how many were taken.
    * Absent where the engine's jar cannot be written (Android imports none).
    */

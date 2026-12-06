@@ -116,9 +116,15 @@ export function extensionLimit(browser: FirefoxBrowser | 'safari'): string {
   return `${BROWSER_NAMES[browser]} add-ons do not run in Zenium. Most have a Chrome version: find them in the Chrome Web Store from Settings, Extensions.`
 }
 
-/** Any of the lock markers present means the browser is (or crashed while) running. */
+/**
+ * Any of the lock markers present means the browser is running. Where the host can tell a held
+ * lock from one a crash left behind (Windows), only a held one counts.
+ */
 export async function isRunning(host: ImportHost, lockPaths: string[]): Promise<boolean> {
-  for (const path of lockPaths) if ((await host.stat(path)) !== 'missing') return true
+  for (const path of lockPaths) {
+    if ((await host.stat(path)) === 'missing') continue
+    if (!host.lockHeld || (await host.lockHeld(path))) return true
+  }
   return false
 }
 
