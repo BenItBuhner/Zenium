@@ -5207,7 +5207,10 @@ function codingAgentsGroup(clients: AgentClientsStatus, skills: AgentSkillStatus
   const shown = clients.clients.filter((c) => c.detected || c.installed)
   const connected = shown.filter((c) => c.installed)
   const waiting = shown.filter((c) => !c.installed)
-  const skillDirs = skills.targets.filter((t) => t.installed).map((t) => t.dir)
+  // The skills folders, without the skill's own folder name the row's label already says.
+  const skillDirs = skills.targets
+    .filter((t) => t.installed)
+    .map((t) => t.dir.replace(/\/zenium-browser$/, ''))
   const anything = connected.length > 0 || skillDirs.length > 0
   const error = clients.error ?? skills.error
   const count =
@@ -5279,7 +5282,7 @@ function codingAgentsGroup(clients: AgentClientsStatus, skills: AgentSkillStatus
     id: 'coding-agents',
     heading: 'Coding agents',
     description:
-      'Connect Claude Code, Codex, Cursor, VS Code, OpenCode, Gemini CLI and other coding agents in one step. Zenium adds itself to each agent’s MCP settings and installs its skill where agents look for skills. Your other settings stay as they are, and every file Zenium changes keeps a backup beside it.',
+      'Connect every coding agent on this computer in one step: Zenium adds itself to each one’s MCP settings and installs its skill where agents look. Nothing else in those files changes, and each keeps a backup.',
     rows
   }
 }

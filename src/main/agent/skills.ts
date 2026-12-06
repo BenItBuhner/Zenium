@@ -63,7 +63,13 @@ export const SKILL_TARGETS: readonly SkillTargetSpec[] = [
     detect: [['.agents']],
     always: true
   },
-  { id: 'claude', label: 'Claude Code', skillsDir: ['.claude', 'skills'], detect: [['.claude']] },
+  {
+    id: 'claude',
+    label: 'Claude Code',
+    skillsDir: ['.claude', 'skills'],
+    // `~/.claude.json` alone is enough: Claude Code makes `~/.claude/` only once it needs it.
+    detect: [['.claude'], ['.claude.json']]
+  },
   {
     id: 'copilot',
     label: 'VS Code (Copilot)',

@@ -123,7 +123,7 @@ model = "gpt-5-mini"
 }
 // Folders that make an agent "installed" without a file of its own yet.
 const dirsOnly = [
-  '.copilot',
+  '.copilot/logs',
   '.codeium/windsurf',
   '.kiro',
   win ? join('AppData', 'Roaming', 'Zed') : '.config/zed',

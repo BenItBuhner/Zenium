@@ -335,7 +335,8 @@ describe('one skill where agents look (SKILL_TARGETS)', () => {
   })
 
   it('adds a copy for Claude Code and VS Code, which do not read the shared folder', async () => {
-    await fs.mkdir(join(home, '.claude'))
+    // Claude Code found by its settings file alone, before it made ~/.claude/.
+    await fs.writeFile(join(home, '.claude.json'), '{}')
     await fs.mkdir(join(home, '.config', 'Code'), { recursive: true })
     await make().install()
     expect(await at('.agents', 'skills')).toBe(true)

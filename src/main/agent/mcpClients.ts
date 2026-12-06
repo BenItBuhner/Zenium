@@ -58,11 +58,16 @@ export function launchFor(options: {
   appPath: string
   appImage?: string
   userDataDir?: string | null
+  platform?: NodeJS.Platform
 }): McpLaunch {
   const args: string[] = []
   let command = options.execPath
   if (options.appImage) command = options.appImage
   else if (!options.isPackaged) args.push(options.appPath)
+  // The relay opens no window, but Chromium on Linux still wants a display at startup and exits
+  // without one – and Gemini CLI and OpenCode start servers without DISPLAY, as does any SSH
+  // session. The switch must be on the command line: the main script runs too late to add it.
+  if ((options.platform ?? process.platform) === 'linux') args.push('--ozone-platform=headless')
   if (options.userDataDir) args.push(`--user-data-dir=${options.userDataDir}`)
   args.push('--mcp')
   return { command, args }
@@ -193,7 +198,11 @@ export const CLIENT_SPECS: readonly ClientSpec[] = [
     label: 'GitHub Copilot CLI',
     format: 'json',
     file: async (e) => join(e.copilotHome ?? join(e.home, '.copilot'), 'mcp-config.json'),
-    detect: (e) => [e.copilotHome ?? join(e.home, '.copilot')],
+    // Not the folder alone: Zenium's own skill copy for VS Code lives in ~/.copilot/skills.
+    detect: (e) =>
+      ['config.json', 'mcp-config.json', 'logs', 'session-state'].map((f) =>
+        join(e.copilotHome ?? join(e.home, '.copilot'), f)
+      ),
     path: mcpServers,
     entry: (l) => ({ type: 'local', command: l.command, args: l.args, tools: ['*'] })
   },

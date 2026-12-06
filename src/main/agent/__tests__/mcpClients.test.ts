@@ -123,22 +123,38 @@ afterEach(async () => {
 
 describe('launchFor', () => {
   it('names the packaged executable, the AppImage file, or Electron with the app in development', () => {
-    expect(launchFor({ execPath: '/opt/Zenium/zenium', isPackaged: true, appPath: '/x' })).toEqual(
-      LAUNCH
-    )
+    expect(
+      launchFor({
+        execPath: '/opt/Zenium/zenium',
+        isPackaged: true,
+        appPath: '/x',
+        platform: 'darwin'
+      })
+    ).toEqual(LAUNCH)
+    // Linux: no display needed (agents that start servers without DISPLAY).
+    expect(
+      launchFor({
+        execPath: '/opt/Zenium/zenium',
+        isPackaged: true,
+        appPath: '/x',
+        platform: 'linux'
+      })
+    ).toEqual({ command: '/opt/Zenium/zenium', args: ['--ozone-platform=headless', '--mcp'] })
     expect(
       launchFor({
         execPath: '/tmp/.mount_ZeniuX/zenium',
         isPackaged: true,
         appPath: '/x',
-        appImage: '/home/ada/Apps/Zenium.AppImage'
+        appImage: '/home/ada/Apps/Zenium.AppImage',
+        platform: 'win32'
       })
     ).toEqual({ command: '/home/ada/Apps/Zenium.AppImage', args: ['--mcp'] })
     expect(
       launchFor({
         execPath: '/repo/node_modules/electron/dist/electron',
         isPackaged: false,
-        appPath: '/repo'
+        appPath: '/repo',
+        platform: 'darwin'
       })
     ).toEqual({ command: '/repo/node_modules/electron/dist/electron', args: ['/repo', '--mcp'] })
     expect(
@@ -146,7 +162,8 @@ describe('launchFor', () => {
         execPath: '/opt/Zenium/zenium',
         isPackaged: true,
         appPath: '/x',
-        userDataDir: '/p'
+        userDataDir: '/p',
+        platform: 'win32'
       })
     ).toEqual({ command: '/opt/Zenium/zenium', args: ['--user-data-dir=/p', '--mcp'] })
   })
