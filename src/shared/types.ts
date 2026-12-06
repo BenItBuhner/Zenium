@@ -8289,6 +8289,12 @@ export interface ClosedTabEntry {
   index: number
   windowId: string | null
   navigation: NavigationSnapshot | null
+  /**
+   * The split view the tab stood in when it was closed: every pane's tab id in order (the
+   * closed tab's own among them) and the layout. Reopening the tab puts it back beside the
+   * panes still open, as the split was. Absent for a tab that was not in a split.
+   */
+  split?: { tabIds: string[]; layout: SplitLayout }
 }
 
 /**
