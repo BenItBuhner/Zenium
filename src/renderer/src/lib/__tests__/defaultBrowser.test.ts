@@ -10,6 +10,15 @@ import {
   wantsDefaultBrowserBanner
 } from '../defaultBrowser'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+const nudges = vi.hoisted(() => ({ on: true }))
+vi.mock('@shared/nudges', () => ({
+  get UNPROMPTED_NUDGES(): boolean {
+    return nudges.on
+  }
+}))
+
 describe('featureVersion', () => {
   it('keeps major.minor and drops the patch and pre-release parts', () => {
     expect(featureVersion('0.3.7')).toBe('0.3')
@@ -68,6 +77,15 @@ describe('wantsDefaultBrowserBanner', () => {
       }
     } as unknown as UIState
   }
+
+  it('never shows with the prompts switched off (the shipped setting)', () => {
+    nudges.on = false
+    try {
+      expect(wantsDefaultBrowserBanner(state({}))).toBe(false)
+    } finally {
+      nudges.on = true
+    }
+  })
 
   it('shows once the OS said another browser has the role', () => {
     expect(wantsDefaultBrowserBanner(state({}))).toBe(true)

@@ -7,6 +7,10 @@ import { PRIVATE_CONTAINER_ID } from '@shared/types'
 import type { BarHideHostFrame } from '@renderer/lib/barHide'
 import type { Toast } from '@renderer/lib/ui'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+vi.mock('@shared/nudges', () => ({ UNPROMPTED_NUDGES: true }))
+
 /*
  * The tab switcher's in-product help (TB-19, useTabSwitcherHint.ts): Chrome 152's one default
  * toolbar bubble, on the rules `lib/iph.ts` restates. Driven in happy-dom with the phone bar's
