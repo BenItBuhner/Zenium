@@ -722,3 +722,24 @@ export function arcSession(json: unknown): ImportedSession {
   }
   return session
 }
+
+/**
+ * Of a Firefox profile's session files (clean-exit file first, then the recovery copies), the one
+ * written last, by the `session.lastUpdate` each records; on a tie the earlier in the list. Null
+ * when there are none.
+ */
+export function newestFirefoxStore(stores: readonly unknown[]): unknown {
+  let best: unknown = null
+  let newest = -Infinity
+  for (const store of stores) {
+    const written = Number(
+      (store as { session?: { lastUpdate?: unknown } } | null)?.session?.lastUpdate ?? 0
+    )
+    const at = Number.isFinite(written) ? written : 0
+    if (best === null || at > newest) {
+      best = store
+      newest = at
+    }
+  }
+  return best
+}

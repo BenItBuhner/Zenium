@@ -77,12 +77,15 @@ export function writeSession(
         if (item.collapsed) folder.collapsed = true
         for (const t of fresh) {
           present.add(t.url)
-          open(t, { spaceId, pinned, folderId: folder.id })
+          // Zenium folders sit among the regular tabs, whatever section they came from.
+          open(t, { spaceId, pinned: false, folderId: folder.id })
         }
       }
     }
     place(source.pinned, true)
     place(source.tabs, false)
+    // A new space opens on its first imported tab, not on an essential from elsewhere.
+    if (!space.activeTabId) space.activeTabId = space.tabIds[0] ?? null
   }
   browser.state.commit()
   return result

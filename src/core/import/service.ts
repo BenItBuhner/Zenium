@@ -34,6 +34,7 @@ import {
   arcSession,
   chromiumSession,
   decodeSessionJson,
+  newestFirefoxStore,
   firefoxSession,
   readEncryptedSnssCommands,
   snssVersion,
@@ -617,17 +618,21 @@ export class ImportService {
           zen = decodeSessionJson(await this.readBytes(source, path))
           break
         }
-        // A running browser's own file is the last exit's; its recovery copy is the live one.
-        const files = source.running
-          ? [...FIREFOX_FILES.sessions.slice(1), FIREFOX_FILES.sessions[0]]
-          : [...FIREFOX_FILES.sessions]
-        let store: unknown = null
-        for (const file of files) {
+        // The clean-exit file is stale while the browser runs or after it crashed or was killed;
+        // the recovery copies are then the live ones, so the newest written wins.
+        const stores: unknown[] = []
+        let unreadable: unknown = null
+        for (const file of FIREFOX_FILES.sessions) {
           const path = joinPath(source.path, file)
           if ((await host.stat(path)) !== 'file') continue
-          store = decodeSessionJson(await this.readBytes(source, path))
-          break
+          try {
+            stores.push(decodeSessionJson(await this.readBytes(source, path)))
+          } catch (error) {
+            unreadable = error
+          }
         }
+        if (stores.length === 0 && unreadable) throw unreadable
+        const store = newestFirefoxStore(stores)
         if (store === null && zen === undefined)
           throw new ImportError(`${source.browserName} has no saved session in this profile.`)
         return firefoxSession(store, name, zen)

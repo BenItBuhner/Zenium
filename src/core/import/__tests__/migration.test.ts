@@ -22,6 +22,7 @@ import {
   countSessionTabs,
   emojiIcon,
   firefoxSession,
+  newestFirefoxStore,
   newestChromiumSessionFile,
   readSnssCommands,
   SessionFormatError
@@ -268,6 +269,15 @@ describe('Firefox and Zen sessions', () => {
     })
     expect(session.skipped).toBe(2)
   })
+  it('reads the newest session file, so a crash or a killed Firefox loses nothing', () => {
+    const exit = { session: { lastUpdate: 100 }, windows: [] }
+    const recovery = { session: { lastUpdate: 200 }, windows: [] }
+    expect(newestFirefoxStore([exit, recovery])).toBe(recovery)
+    expect(newestFirefoxStore([recovery, exit])).toBe(recovery)
+    const same = { session: { lastUpdate: 100 }, windows: [] }
+    expect(newestFirefoxStore([exit, same])).toBe(exit)
+    expect(newestFirefoxStore([])).toBeNull()
+  })
   it('maps Zen spaces, essentials and folders from zen-sessions', () => {
     const sidebar = {
       spaces: [
@@ -502,7 +512,8 @@ describe('writing a session into Zenium', () => {
     expect(created.find((o) => o.url === 'https://mail.example.com/')?.pinned).toBe(true)
     const folder = Object.values(model.folders)[0]
     expect(folder).toMatchObject({ name: 'Work', collapsed: true })
-    expect(created.find((o) => o.url === 'https://docs.example.com/a')?.folderId).toBe(folder.id)
+    const inFolder = created.find((o) => o.url === 'https://docs.example.com/a')
+    expect(inFolder).toMatchObject({ folderId: folder.id, pinned: false })
     expect(Object.values(model.tabs).find((t) => t.url.includes('story'))?.title).toBe('A story')
     const again = writeSession(browser as never, session)
     expect(again).toMatchObject({ imported: 0, duplicates: 4 })
@@ -522,6 +533,9 @@ describe('writing a session into Zenium', () => {
       skipped: 0
     })
     expect(model.spaces.map((s) => s.name)).toEqual(['Edge', 'Research'])
+    expect((model.spaces[1] as { activeTabId?: string }).activeTabId).toBe(
+      model.spaces[1].tabIds[0]
+    )
   })
 })
 
@@ -854,6 +868,21 @@ describe('discovering the new browsers', () => {
     ;(host as unknown as { unprotectData: typeof dpapiOpen }).unprotectData = dpapiOpen
     const withDpapi = await discoverSources(host, { ...OPTIONS, os: 'win32' })
     expect(withDpapi[0].kinds).toContain('passwords')
+  })
+  it('says why app-bound Windows cookies stay behind', async () => {
+    const local = 'C:/Users/b/AppData/Local'
+    const root = `${local}/Microsoft/Edge/User Data`
+    const host = new FakeImportHost('C:/Users/b', { LOCALAPPDATA: local })
+      .file(
+        `${root}/Local State`,
+        JSON.stringify({ os_crypt: { encrypted_key: 'x', app_bound_encrypted_key: 'y' } })
+      )
+      .file(`${root}/Default/Bookmarks`, '{}')
+      .file(`${root}/Default/Network/Cookies`, '')
+    Object.assign(host, { setCookies: async () => 0, unprotectData: dpapiOpen })
+    const [edge] = await discoverSources(host, { ...OPTIONS, os: 'win32' })
+    expect(edge.kinds).not.toContain('cookies')
+    expect(edge.limits.cookies).toBeTruthy()
   })
   it('finds Opera’s single profile and Arc’s sidebar', async () => {
     const host = new FakeImportHost('/Users/b')
