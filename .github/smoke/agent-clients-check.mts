@@ -61,6 +61,8 @@ const env = clientEnv(home, { ...process.env, ...vars })
 // Seed
 // ---------------------------------------------------------------------------
 
+/** A path relative to the home with forward slashes, whatever the OS. */
+const norm = (p: string): string => p.split('\\').join('/')
 const crlf = (text: string): string => text.replace(/\r?\n/g, eol)
 const seeds: Record<string, string> = {
   '.claude.json': crlf(`{
@@ -187,7 +189,7 @@ const snapshot = async (): Promise<Map<string, string>> => {
           continue
         await walk(p)
       } else if (/\.(json|jsonc|toml)$/.test(e.name))
-        files.set(p.slice(home.length + 1), await fs.readFile(p, 'utf8'))
+        files.set(norm(p.slice(home.length + 1)), await fs.readFile(p, 'utf8'))
     }
   }
   await walk(home)
@@ -220,7 +222,7 @@ writeFileSync(join(out, 'status-after-install.json'), JSON.stringify(installed, 
 const after = await snapshot()
 const rel = (...p: string[]): string => join(...p)
 const jsonAt = (file: string): Record<string, any> =>
-  parseJsonc(after.get(file) ?? 'null', [], { allowTrailingComma: true })
+  parseJsonc(after.get(norm(file)) ?? 'null', [], { allowTrailingComma: true })
 const shapes: [string, string, (v: any) => unknown][] = [
   [
     'claude',
@@ -269,7 +271,7 @@ for (const [id, file, ok] of shapes) {
   }
   check(`shapes: ${id}`, good, file.split('\\').join('/'))
 }
-const codexText = after.get(rel('.codex', 'config.toml')) ?? ''
+const codexText = after.get('.codex/config.toml') ?? ''
 check(
   'shapes: codex',
   codexText.includes('[mcp_servers.zenium]') &&
@@ -307,9 +309,10 @@ check(
 const removed = await installer.uninstall()
 const left = await snapshot()
 const differs = Object.entries(seeds)
-  .filter(([f, t]) => left.get(f) !== t)
+  .filter(([f, t]) => left.get(norm(f)) !== t)
   .map(([f]) => f)
-const extra = [...left.keys()].filter((f) => !(f in seeds) && !f.endsWith('.zenium-backup'))
+const seeded = new Set(Object.keys(seeds).map(norm))
+const extra = [...left.keys()].filter((f) => !seeded.has(f) && !f.endsWith('.zenium-backup'))
 check(
   'remove',
   differs.length === 0 && extra.length === 0 && removed.clients.every((c) => !c.installed),
