@@ -1,8 +1,14 @@
-import { Menu, nativeImage, net, type MenuItemConstructorOptions } from 'electron'
+import {
+  Menu,
+  nativeImage,
+  net,
+  webContents,
+  type MenuItemConstructorOptions
+} from 'electron'
 import type { MenuHost, MenuItemTemplate, MenuPopupOptions } from '../../core/platform'
 import { RendererMenuHost } from '../../core/rendererMenus'
 import { withMnemonics } from './menuMnemonics'
-import { popupPoint } from './menuPlacement'
+import { pointerInWindow, popupPoint, withEditRoles } from './menuPlacement'
 import type { ElectronWindow } from './window'
 
 /** Longest a menu waits for uncached remote favicons before it opens without them. */
@@ -10,13 +16,12 @@ const ICON_FETCH_MS = 400
 const ICON_CACHE_MAX = 200
 
 /**
- * The desktop's menus. The context menus (page, link, selection, tab, the sidebar's rows) are
- * native popups, as Zen (Firefox) draws them, and the only thing that can draw above the tab
- * views in Electron. The "⋯" app menu is not: it is Zenium's in-chrome panel on every desktop –
- * Firefox's, not the OS's menu (design language v2 §6 "Menus") – drawn by the renderer from the
- * same template through `RendererMenuHost` (`menu.show`, picks back through `menu.click`), over a
- * picture of the page as the chrome's other popovers stand. On macOS the same templates make
- * the menu bar.
+ * The desktop's menus. Every popup menu – the "⋯" app menu and the context menus alike (page,
+ * link, selection, tab, the sidebar's rows) – is Zenium's own in-chrome panel, drawn by the
+ * renderer from the template through `RendererMenuHost` (`menu.show`, picks back through
+ * `menu.click`) over a picture of the page, as the chrome's other popovers stand: one look on
+ * every desktop instead of each system's stock menu. On macOS the same templates make the menu
+ * bar, which stays native.
  */
 export class ElectronMenus implements MenuHost {
   /** Decoded favicons by URL (`null` = could not be fetched or decoded; not retried). */
@@ -62,17 +67,16 @@ export class ElectronMenus implements MenuHost {
   }
 
   /**
-   * The app menu goes to the renderer, which hangs it from the "⋯" button it finds on screen
-   * (end-aligned under its bar, §9.20) and starts on its first row when the keyboard asked. A
-   * native menu opens at the pointer unless the core anchors it – to a point, or to the element
-   * it belongs to, whose bottom-left corner it hangs from (`popupPoint`, §9.23); opened by the
-   * keyboard it says so: Chromium then starts with its first item selected, and the arrow keys
-   * and Escape work from there. A native popup runs in its own widget and takes the keyboard off
-   * the chrome document while it stands (measured on Electron 44.4.5/Linux: the focused element
-   * blurs, the document's `activeElement` falls to the body), and the chrome does not get it
-   * back on its own when the menu closes – so a keyboard-opened menu tells the chrome to return
-   * the keyboard to the element it hung from on close (`menu.keyboardReturn`, §9.23), which the
-   * renderer honours unless a pick moved the focus itself.
+   * Every menu is drawn by the chrome itself (`RendererMenuHost` → `menu.show`, `MenuSheet`'s
+   * popover): the app menu hangs from its "⋯" button, a context menu opens at the pointer – or,
+   * opened by the keyboard, hangs from the element it belongs to (§9.23) – in the same rounded,
+   * themed panel, rather than the system's own menu, which on Windows and Linux looked like a
+   * leftover from another app. The chrome draws over a picture of the page (the page views
+   * composite above it), exactly as it does for the app menu.
+   *
+   * Edit roles (Cut, Copy, Paste…) have no meaning to the renderer, so they become plain clicks
+   * on the document that had the keyboard when the menu was asked for: the page's for a page
+   * menu, the chrome's own for the address bar's.
    */
   popup(items: MenuItemTemplate[], options: MenuPopupOptions): void {
     if (options.source === 'app') {
@@ -81,30 +85,12 @@ export class ElectronMenus implements MenuHost {
     }
     const host = options.win.host as ElectronWindow | undefined
     if (!host?.alive) return
-    const show = (): void => {
-      if (!host.alive) return
-      const popup: Electron.PopupOptions = { window: host.win }
-      const point = popupPoint(options, host.contentSize())
-      if (point) {
-        popup.x = point.x
-        popup.y = point.y
-      }
-      if (options.keyboard) {
-        popup.sourceType = 'keyboard'
-        // §9.23: return the keyboard to the element the menu hung from once it closes. The
-        // element does not get it back on its own (a native popup takes the chrome document's
-        // focus), so the renderer refocuses it on this signal unless a pick moved the focus.
-        popup.callback = () => options.win.send('menu.keyboardReturn', undefined)
-      }
-      Menu.buildFromTemplate(this.template(items)).popup(popup)
-    }
-    const pending = [...remoteIcons(items)].filter((url) => !this.icons.has(url))
-    if (pending.length === 0) {
-      show()
-      return
-    }
-    // Recently closed entries carry remote favicons: fetch what is missing (bounded), then open.
-    void Promise.all(pending.map((url) => this.fetchIcon(url))).then(show)
+    const chrome = host.win.webContents
+    const target = webContents.getFocusedWebContents() ?? null
+    const drawn = withEditRoles(items, target, target === chrome, process.platform)
+    const point =
+      popupPoint(options, host.contentSize()) ?? pointerInWindow(host.win.getContentBounds())
+    this.inChrome.popup(drawn, { ...options, ...(point ? { x: point.x, y: point.y } : {}) })
   }
 
   /** A pick in the renderer-drawn menu runs the template's handler on this side. */

@@ -885,8 +885,15 @@ function Popover({ menu }: { menu: MenuDescriptor }): JSX.Element {
 
   const activate = (depth: number, item: MenuItemDescriptor, focus: boolean): void => {
     cancelHover()
-    if (item.submenu) openLevel(depth, item.id, focus)
-    else pickMenuItem(item.id)
+    if (item.submenu) {
+      openLevel(depth, item.id, focus)
+      return
+    }
+    // A row that keeps the keyboard in the chrome (an edit command on the address bar's field,
+    // Rename Tab…) hands it back to the control the menu opened from first, so Paste lands in
+    // the field it was asked for rather than on the page.
+    if (item.keepsKeyboard) returning.current = opener !== null && opener.isConnected
+    pickMenuItem(item.id)
   }
 
   /** The level the keyboard is in: the one holding the focus, else the deepest. */
@@ -933,7 +940,9 @@ function Popover({ menu }: { menu: MenuDescriptor }): JSX.Element {
       const size = intrinsicSize(el)
       if (depth === 0 || parentId === null) {
         const box = placeUnder(anchor, { measured: size.width }, size.height, viewport, undefined, {
-          capHeight: false
+          capHeight: false,
+          // A context menu at the pointer stands whole where it can, sliding over the point.
+          slide: context && !button
         })
         return { box, origin: popOrigin(anchor, box) }
       }
@@ -946,7 +955,7 @@ function Popover({ menu }: { menu: MenuDescriptor }): JSX.Element {
       const height = Math.min(size.height, box.maxHeight)
       return { box, origin: besideOrigin(rowBox, box, viewport, height) }
     },
-    [anchor]
+    [anchor, button, context]
   )
 
   return (

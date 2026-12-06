@@ -1593,6 +1593,12 @@ export interface PlacePopoverOptions {
    * own bar sits in neither half and always start-aligns.
    */
   column?: Rect
+  /**
+   * A context menu at the pointer: when it fits on neither side of the point but fits in the
+   * window, it slides up the least distance to stand whole (over the point), as the systems' own
+   * context menus do, instead of shrinking to one side's room and scrolling.
+   */
+  slide?: boolean
 }
 
 const extent = (width: PopoverExtent): number =>
@@ -1678,6 +1684,10 @@ export function placePopover(
   const above = bar.y - POPOVER_MARGIN
   const side: PopoverBox['side'] =
     wanted <= below ? 'below' : above > below || below < POPOVER_HEIGHT_FLOOR ? 'above' : 'below'
+  if (options.slide && wanted > below && wanted > above && height !== undefined) {
+    const top = Math.max(POPOVER_MARGIN, viewport.height - POPOVER_MARGIN - wanted)
+    return { side: 'below', left, top, width: w, maxHeight: wanted, alignment }
+  }
   const maxHeight = Math.max(0, Math.min(wanted, side === 'below' ? below : above))
   return side === 'below'
     ? { side, left, top: bar.y + bar.height, width: w, maxHeight, alignment }
