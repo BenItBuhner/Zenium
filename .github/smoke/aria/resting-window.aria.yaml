@@ -11,6 +11,7 @@
       - button "Site information"
     - button "Menu (Alt+F)"
   - navigation "Tabs":
+    - button "Default"
     - button "Clear unpinned tabs (Ctrl+Alt+Shift+K)"
     - tablist "Default tabs":
       - 'tab "Smoke fixture: second page"':
