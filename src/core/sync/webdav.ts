@@ -124,6 +124,7 @@ export function webDavDocumentUrl(settings: WebDavSyncSettings, name: string): s
  * root itself.
  */
 export function webDavFolderName(settings: WebDavSyncSettings): string {
+  if (settings.linkedTo) return settings.linkedTo
   const last = webDavFolderSegments(settings.folder).at(-1)
   if (last) return last
   try {

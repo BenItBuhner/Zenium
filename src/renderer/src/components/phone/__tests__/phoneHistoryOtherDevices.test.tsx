@@ -150,7 +150,8 @@ function sync(enabled: boolean, openTabs = true): UIState['sync'] {
     account: null,
     accountLink: null,
     accountLinkFailure: null,
-    accountSignedOut: false
+    accountSignedOut: false,
+    hub: { available: false, running: false, urls: [] }
   } as UIState['sync']
 }
 

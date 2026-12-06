@@ -7,6 +7,8 @@ import type {
   SidePanelInfo,
   Suggestion,
   SyncDeviceTabs,
+  SyncLinkCodeResult,
+  SyncLinkResult,
   SyncSetupRefusal,
   SyncStatus,
   WebDavProbe
@@ -222,8 +224,19 @@ export class NoSync implements SyncHost {
       account: null,
       accountLink: null,
       accountLinkFailure: null,
-      accountSignedOut: false
+      accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] }
     }
+  }
+
+  async linkCode(): Promise<SyncLinkCodeResult> {
+    return { ok: false, reason: 'unavailable' }
+  }
+
+  async stopSharing(): Promise<void> {}
+
+  async link(): Promise<SyncLinkResult> {
+    return { ok: false, problem: 'unavailable' }
   }
 
   async chooseFolder(win: ZenWindow): Promise<string | null> {

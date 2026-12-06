@@ -299,7 +299,8 @@ function desktopState(): UIState {
       account: null,
       accountLink: null,
       accountLinkFailure: null,
-      accountSignedOut: false
+      accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] }
     },
     agents: [],
     awayAgents: [],

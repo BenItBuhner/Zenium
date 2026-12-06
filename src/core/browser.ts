@@ -4432,6 +4432,10 @@ export class Browser {
       'sync.now': () => this.sync.syncNow(),
       'sync.confirmMerge': ({ merge }) => this.sync.confirmMerge(merge),
       'sync.disconnect': ({ wipeRemote }) => this.sync.disconnect(wipeRemote),
+      'sync.linkCode': (_a, win) => this.sync.linkCode(win),
+      'sync.stopSharing': () => this.sync.stopSharing(),
+      'sync.link': ({ code, deviceName, scope }, win) =>
+        this.sync.link(code, deviceName, scope, win),
       'sync.testWebDav': (credentials) => this.sync.testWebDav(credentials),
       'sync.setWebDavPassword': ({ password }) => this.sync.setWebDavPassword(password),
       'sync.accountSignIn': (_a, win) => this.sync.startAccountLink(win),

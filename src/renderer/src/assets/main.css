@@ -12986,6 +12986,39 @@
   gap: 16px;
   padding: 0 16px;
 }
+/* Link a phone or computer (Settings › Sync): the code as a QR tile and the lines under it. */
+.zen-sync-link-qr {
+  display: flex;
+  justify-content: center;
+}
+.zen-sync-link-qr svg {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--v2-card-border);
+  border-radius: var(--v2-radius-card);
+}
+.zen-sync-link-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--v2-ink, inherit);
+}
+.zen-sync-link-note[data-tone='muted'] {
+  opacity: 0.7;
+}
+.zen-sync-link-note[data-tone='danger'] {
+  color: var(--v2-danger, #d33);
+}
+.zen-sync-link-copy,
+.zen-sync-link-scan {
+  align-self: flex-start;
+}
+.zen-sync-join-code {
+  font-size: 12px;
+  word-break: break-all;
+  resize: vertical;
+  min-height: 64px;
+}
 .zen-settings-field-block {
   display: flex;
   flex-direction: column;

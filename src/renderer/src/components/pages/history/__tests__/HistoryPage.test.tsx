@@ -250,7 +250,8 @@ function sync(enabled: boolean, openTabs = true): SyncStatus {
     account: null,
     accountLink: null,
     accountLinkFailure: null,
-    accountSignedOut: false
+    accountSignedOut: false,
+    hub: { available: false, running: false, urls: [] }
   }
 }
 

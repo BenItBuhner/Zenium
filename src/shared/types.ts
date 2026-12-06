@@ -1550,7 +1550,49 @@ export interface SyncStatus {
    * waits for the user to sign in again (`sync.accountSignIn`) – the account's `authRefused`.
    */
   accountSignedOut: boolean
+  /**
+   * This computer as the home sync point for linked devices (`main/sync/hub.ts`): `available`
+   * where the host can serve one (the desktop), `running` while it does, and the addresses a
+   * device on the same network reaches it at.
+   */
+  hub: SyncHubStatus
 }
+
+export interface SyncHubStatus {
+  available: boolean
+  running: boolean
+  urls: string[]
+}
+
+/**
+ * `sync.linkCode`'s answer: the code to show (as a QR code and as text) and how it reaches this
+ * device's data, or why there is none – the Zenium account cannot be shared by code
+ * (`account`), this host cannot serve a link (`unavailable`), the automatic setup or the local
+ * sync point did not start (`failed`).
+ */
+export type SyncLinkCodeResult =
+  | { ok: true; code: string; via: 'hub' | 'webdav'; urls: string[] }
+  | { ok: false; reason: 'account' | 'unavailable' | 'failed' }
+
+/**
+ * Why `sync.link` did not join: the text is no link code (`not-a-code`), one from a newer
+ * Zenium (`newer-version`) or damaged (`damaged`); none of its addresses answered
+ * (`unreachable`: another network, Zenium closed there, a firewall); the device answered but
+ * refused the code (`refused`: the code was replaced); the data did not open with the code's key
+ * (`wrong-key`); the secret store could not keep the access (`secrets`); this host cannot join
+ * by code (`unavailable`).
+ */
+export type SyncLinkProblem =
+  | 'not-a-code'
+  | 'newer-version'
+  | 'damaged'
+  | 'unreachable'
+  | 'refused'
+  | 'wrong-key'
+  | 'secrets'
+  | 'unavailable'
+
+export type SyncLinkResult = { ok: true; name: string } | { ok: false; problem: SyncLinkProblem }
 
 /**
  * How a device reaches the shared folder: a folder of the host's (`folder`), a WebDAV server
@@ -1591,6 +1633,11 @@ export interface WebDavSyncSettings {
   url: string
   username: string
   folder: string
+  /**
+   * Joined with a link code from another device's own sync point (`sync.link`): that device's
+   * name, for the status ("Linked to …"). Absent for a server the user set up.
+   */
+  linkedTo?: string
 }
 
 /** The settings with the app password, as the setup and a test connection carry them once. */
@@ -7368,6 +7415,19 @@ export interface Commands {
    * forgets it here, and sync turns off (this device keeps what it has).
    */
   'sync.accountSignOut': { args: void; result: void }
+  /**
+   * The code another device scans or pastes to join this device's sync (Firefox's "Connect
+   * another device"): sync is turned on first in a folder of this computer's when it is off, and
+   * this computer's sync point starts on the local network when the data is in a folder.
+   */
+  'sync.linkCode': { args: void; result: SyncLinkCodeResult }
+  /** Stop serving the sync folder to the local network; linked devices wait until it is on again. */
+  'sync.stopSharing': { args: void; result: void }
+  /** Join the sync of the device whose link code this is; no passphrase is asked. */
+  'sync.link': {
+    args: { code: string; deviceName: string; scope: SyncScope }
+    result: SyncLinkResult
+  }
   'sync.setScope': { args: Partial<SyncScope>; result: void }
   'sync.setDeviceName': { args: { name: string }; result: void }
   /**

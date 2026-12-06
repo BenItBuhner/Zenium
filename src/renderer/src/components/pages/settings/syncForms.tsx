@@ -1,8 +1,16 @@
 import type { JSX } from 'react'
-import { useEffect, useRef, useState } from 'react'
-import type { SyncScope, WebDavSyncCredentials } from '@shared/types'
-import { run } from '@renderer/lib/api'
-import { SYNC_COPY, SYNC_PASSPHRASE_MIN, clearSyncSetup, turnOnSync } from '@renderer/lib/syncSetup'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { SyncLinkProblem, SyncScope, WebDavSyncCredentials } from '@shared/types'
+import { cmd, run } from '@renderer/lib/api'
+import { qrLayout, qrSymbol, type QrSymbol } from '@renderer/lib/qr'
+import { startQrScan } from '@renderer/lib/qrScan'
+import {
+  SYNC_COPY,
+  SYNC_PASSPHRASE_MIN,
+  clearSyncSetup,
+  linkProblemLine,
+  turnOnSync
+} from '@renderer/lib/syncSetup'
 import { cn } from '@renderer/lib/utils'
 import { V2CheckRow } from '../../extensions/v2'
 import { Field, RadioOption, SheetActions, ValidationMessage } from './blocks'
@@ -213,6 +221,205 @@ export function SyncDisconnectForm({
           clearSyncSetup()
           close()
         }}
+      />
+    </div>
+  )
+}
+
+/**
+ * Link a phone or computer (Firefox's "Connect another device", without an account): the code
+ * as a QR code for a phone to scan and as text to paste, the way it reaches this computer, and
+ * Stop sharing where this computer serves the folder itself. The code is asked for once as the
+ * sheet opens (`sync.linkCode` turns sync on first when it is off); its life is an explicit
+ * machine – loading, shown, failed – so the sheet never shows a stale or half-made code.
+ */
+type LinkCodeView =
+  | { phase: 'loading' }
+  | { phase: 'shown'; code: string; via: 'hub' | 'webdav'; urls: string[] }
+  | { phase: 'failed'; reason: 'account' | 'unavailable' | 'failed' }
+
+export function SyncLinkCodeForm({ close }: { close: () => void }): JSX.Element {
+  const [view, setView] = useState<LinkCodeView>({ phase: 'loading' })
+  const [copied, setCopied] = useState(false)
+  const relayout = useSheetRelayout()
+  useEffect(() => {
+    let live = true
+    void cmd('sync.linkCode', undefined).then(
+      (result) => {
+        if (!live) return
+        setView(
+          result.ok ? { phase: 'shown', ...result } : { phase: 'failed', reason: result.reason }
+        )
+      },
+      () => live && setView({ phase: 'failed', reason: 'failed' })
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  useEffect(() => relayout(), [view.phase, relayout])
+  const qr = useMemo(() => (view.phase === 'shown' ? qrSymbol(view.code) : null), [view])
+  return (
+    <div
+      className="zen-settings-form zen-sync-link"
+      data-testid="sync-link-code"
+      data-phase={view.phase}
+    >
+      {view.phase === 'loading' && <p className="zen-sync-link-note">{SYNC_COPY.linkPreparing}</p>}
+      {view.phase === 'failed' && (
+        <p className="zen-sync-link-note" data-tone="danger">
+          {view.reason === 'account'
+            ? SYNC_COPY.linkCodeAccount
+            : view.reason === 'unavailable'
+              ? SYNC_COPY.linkCodeUnavailable
+              : SYNC_COPY.linkCodeFailed}
+        </p>
+      )}
+      {view.phase === 'shown' && (
+        <>
+          {qr && <QrTile symbol={qr} />}
+          <p className="zen-sync-link-note">
+            {view.via === 'hub' ? SYNC_COPY.linkCodeHubNote : SYNC_COPY.linkCodeServerNote}
+          </p>
+          <p className="zen-sync-link-note" data-tone="muted">
+            {SYNC_COPY.linkCodeSecret}
+          </p>
+          <button
+            type="button"
+            className="zen-v2-button zen-sync-link-copy"
+            data-testid="sync-link-copy"
+            onClick={() => {
+              run('clipboard.writeText', { text: view.code, sensitive: true })
+              setCopied(true)
+            }}
+          >
+            {copied ? SYNC_COPY.linkCopied : SYNC_COPY.linkCopy}
+          </button>
+        </>
+      )}
+      <SheetActions
+        cancel={
+          view.phase === 'shown' && view.via === 'hub' ? SYNC_COPY.stopSharing : SYNC_COPY.close
+        }
+        action={SYNC_COPY.done}
+        onCancel={() => {
+          if (view.phase === 'shown' && view.via === 'hub') run('sync.stopSharing', undefined)
+          close()
+        }}
+        onAction={close}
+      />
+    </div>
+  )
+}
+
+/** A QR symbol at a scannable size, black on white whatever the theme (content, not chrome). */
+function QrTile({ symbol }: { symbol: QrSymbol }): JSX.Element {
+  const inner = 232
+  const box = qrLayout(symbol.size, inner)
+  return (
+    <div className="zen-sync-link-qr" data-testid="sync-link-qr">
+      <svg
+        viewBox={`0 0 ${inner} ${inner}`}
+        width={inner}
+        height={inner}
+        shapeRendering="crispEdges"
+        role="img"
+        aria-label="Link code"
+      >
+        <rect width={inner} height={inner} fill="#fff" />
+        <g transform={`translate(${box.offset} ${box.offset}) scale(${box.scale})`}>
+          <path d={symbol.path} fill="#000" />
+        </g>
+      </svg>
+    </div>
+  )
+}
+
+/**
+ * Join with a code: scan the other device's QR code (where the host has a camera) or paste the
+ * code, then Link. The form is an explicit machine – editing, linking, failed – and a refusal is
+ * said in the page's words under the field (`linkProblemLine`), never the engine's.
+ */
+type JoinView =
+  { phase: 'editing' } | { phase: 'linking' } | { phase: 'failed'; problem: SyncLinkProblem }
+
+export function SyncJoinForm({
+  deviceName,
+  scope,
+  canScan,
+  close
+}: {
+  deviceName: string
+  scope: SyncScope
+  canScan: boolean
+  close: () => void
+}): JSX.Element {
+  const [code, setCode] = useState('')
+  const [view, setView] = useState<JoinView>({ phase: 'editing' })
+  const relayout = useSheetRelayout()
+  useEffect(() => relayout(), [view.phase, relayout])
+  const link = (text: string): void => {
+    if (view.phase === 'linking' || !text.trim()) return
+    setView({ phase: 'linking' })
+    void cmd('sync.link', { code: text, deviceName, scope }).then(
+      (result) => {
+        if (result.ok) {
+          clearSyncSetup()
+          close()
+          return
+        }
+        setView({ phase: 'failed', problem: result.problem })
+      },
+      () => setView({ phase: 'failed', problem: 'unreachable' })
+    )
+  }
+  const busy = view.phase === 'linking'
+  return (
+    <div className="zen-settings-form" aria-busy={busy || undefined} data-testid="sync-join-form">
+      {canScan && (
+        <button
+          type="button"
+          className="zen-v2-button zen-sync-link-scan"
+          data-testid="sync-join-scan"
+          disabled={busy}
+          onClick={() =>
+            void startQrScan({
+              tabId: null,
+              onText: (text) => {
+                setCode(text)
+                link(text)
+              }
+            })
+          }
+        >
+          {SYNC_COPY.joinScan}
+        </button>
+      )}
+      <Field id="sync-join-code" label={SYNC_COPY.joinCode}>
+        <textarea
+          id="sync-join-code"
+          className="zen-settings-input zen-v2-field zen-settings-secret zen-sync-join-code"
+          rows={3}
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          readOnly={busy}
+          placeholder="zenium-link:1:…"
+          aria-invalid={view.phase === 'failed' || undefined}
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value)
+            if (view.phase === 'failed') setView({ phase: 'editing' })
+          }}
+        />
+        {view.phase === 'failed' && <ValidationMessage message={linkProblemLine(view.problem)} />}
+      </Field>
+      <SheetActions
+        action={SYNC_COPY.joinAction}
+        busy={busy}
+        disabled={!code.trim()}
+        onCancel={close}
+        onAction={() => link(code)}
       />
     </div>
   )

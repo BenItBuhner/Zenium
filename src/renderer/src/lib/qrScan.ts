@@ -17,6 +17,7 @@ import {
   qrSubmission,
   reduceQr
 } from '@shared/qrScan'
+import { isLinkCodeText } from '@shared/syncLink'
 import { DEFAULT_SEARCH_ENGINES, buildSearchUrl, defaultSearchEngineOf } from '@shared/search'
 import type { Rect, SearchEngine } from '@shared/types'
 import { cmd, run } from './api'
@@ -87,6 +88,15 @@ function defaultSearchEngine(): SearchEngine {
 
 let io: QrScanIo = DEFAULT_IO
 let seq = 0
+/**
+ * The decoded text's taker for the live session when a caller other than the address bar
+ * started it (Settings › Sync's Join with a code); null: the address bar's submit.
+ */
+let taker: ((text: string) => void) | null = null
+
+/** A Zenium link code scanned from the address bar: never searched (it holds a sync key). */
+export const QR_LINK_CODE_MESSAGE =
+  'That is a Zenium link code. Open Settings › Sync › Join with a code to use it.'
 /** The prompt whose session is live (or about to be); null between sessions. */
 let current: QrPrompt | null = null
 /** The prompt whose session the store holds, live or over: the sheet that drew it releases it once it has left. */
@@ -115,8 +125,11 @@ export function currentQrPrompt(): QrPrompt | null {
 export async function startQrScan(target: {
   tabId: string | null
   newTab?: boolean
+  /** Hand the decoded text here instead of submitting it (a code read for a form). */
+  onText?: (text: string) => void
 }): Promise<void> {
   if (current) io.cancel()
+  taker = target.onText ?? null
   const prompt: QrPrompt = {
     id: ++seq,
     tabId: target.tabId,
@@ -163,6 +176,17 @@ export function qrEvent(event: QrEvent): void {
   if (next === session) return
   switch (next.phase) {
     case 'done': {
+      const take = taker
+      if (take || isLinkCodeText(next.text)) {
+        qrStore.set({ session: next })
+        io.cancel()
+        end(prompt.id)
+        taker = null
+        io.haptic()
+        if (take) take(next.text)
+        else io.toast(QR_LINK_CODE_MESSAGE, 'info')
+        return
+      }
       const submission = qrSubmission(next.text)
       if (!submission) return
       qrStore.set({ session: next })
@@ -246,5 +270,6 @@ export function layoutQrPreview(slot: { rect: Rect; radius: number; visible: boo
 function end(id: number): void {
   if (current?.id !== id) return
   current = null
+  taker = null
   io.closeSheet(id)
 }
