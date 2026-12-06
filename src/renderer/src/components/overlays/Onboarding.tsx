@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Eye, Layers, PanelLeftClose, RefreshCw, Rss, Sparkles } from 'lucide-react'
 import type { ColorScheme, ImportSource, UIState } from '@shared/types'
 import { ONBOARDING_ESSENTIALS } from '@shared/defaults'
@@ -89,10 +89,16 @@ function DesktopOnboarding({
   // Chrome's first-run offer: the browsers found on this computer, probed as the tour opens
   // (files alone are no offer). The step joins the tour once the probe answers.
   const [found, setFound] = useState<ImportSource[]>([])
+  /** The user picked on the import step; until then the first browser found is the pick. */
+  const pickedImport = useRef(false)
   useEffect(() => {
     let live = true
     void cmd('import.sources', undefined).then((sources) => {
-      if (live) setFound(browserSources(sources ?? []))
+      if (!live) return
+      const browsersFound = browserSources(sources ?? [])
+      setFound(browsersFound)
+      // Someone setting Zenium up usually comes from the browser they use: offer it first.
+      if (!pickedImport.current && browsersFound[0]) setImportFrom(browsersFound[0].id)
     })
     return () => {
       live = false
@@ -294,7 +300,7 @@ function DesktopOnboarding({
 
         {step === 'import' && (
           <div className="flex flex-col gap-4" data-testid="onboarding-import">
-            <h2 className="text-xl font-semibold">Bring your bookmarks and settings</h2>
+            <h2 className="text-xl font-semibold">Move in from your old browser</h2>
             <p className="text-[13px] leading-relaxed text-[var(--zen-muted)]">
               Zenium found {listNames(browsers.map((b) => b.label))} on this computer. Bring over
               your bookmarks, history, passwords, open tabs and Spaces, and stay signed in to your
@@ -324,7 +330,10 @@ function DesktopOnboarding({
                       on && 'bg-[var(--zen-element-bg-active)] ring-2 ring-[var(--zen-accent)]'
                     )}
                     aria-checked={on}
-                    onClick={() => setImportFrom(first.id)}
+                    onClick={() => {
+                      pickedImport.current = true
+                      setImportFrom(first.id)
+                    }}
                     data-import-browser={b.browser}
                   >
                     <span className="text-[13px] font-medium">Import from {b.label}</span>
@@ -341,7 +350,10 @@ function DesktopOnboarding({
                     'bg-[var(--zen-element-bg-active)] ring-2 ring-[var(--zen-accent)]'
                 )}
                 aria-checked={importFrom === null}
-                onClick={() => setImportFrom(null)}
+                onClick={() => {
+                  pickedImport.current = true
+                  setImportFrom(null)
+                }}
                 data-import-browser="none"
               >
                 <span className="text-[13px] font-medium">Not now</span>

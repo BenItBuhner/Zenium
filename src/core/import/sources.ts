@@ -95,6 +95,22 @@ export function passwordLimit(
   return `${name}'s passwords could not be read.`
 }
 
+/** Windows Chrome and Edge keep sign-ins sealed to themselves: the way round is signing in again. */
+export function cookieLimit(browser: ChromiumBrowser): string {
+  const name = BROWSER_NAMES[browser]
+  return `${name} locks your site sign-ins to itself on Windows, so they cannot come over. Your passwords can: sign in once in Zenium and it remembers you.`
+}
+
+function hasAppBoundKey(localState: string | null): boolean {
+  if (!localState) return false
+  try {
+    const parsed = JSON.parse(localState) as { os_crypt?: { app_bound_encrypted_key?: unknown } }
+    return typeof parsed.os_crypt?.app_bound_encrypted_key === 'string'
+  } catch {
+    return false
+  }
+}
+
 /** Firefox add-ons are not Chrome extensions: the way round is the same add-on's Chrome version. */
 export function extensionLimit(browser: FirefoxBrowser | 'safari'): string {
   return `${BROWSER_NAMES[browser]} add-ons do not run in Zenium. Most have a Chrome version: find them in the Chrome Web Store from Settings, Extensions.`
@@ -153,10 +169,13 @@ async function chromiumSources(
     if (!(await isDir(host, userData))) continue
     const running = await isRunning(host, chromiumLockPaths(userData, options.os))
     let profiles: { dir: string; name: string; email?: string }[]
+    const localState = await readTextOrNull(host, joinPath(userData, 'Local State'))
+    // Chrome and Edge on Windows seal cookies "app-bound" once `Local State` carries that key:
+    // only the browser itself can open them, so its sign-ins cannot come over.
+    const appBound = options.os === 'win32' && hasAppBoundKey(localState)
     if (install.single) {
       profiles = [{ dir: '', name: BROWSER_NAMES[browser] }]
     } else {
-      const localState = await readTextOrNull(host, joinPath(userData, 'Local State'))
       profiles = localState ? parseLocalState(localState).profiles : []
       if (profiles.length === 0) {
         const names = (await host.list(userData)).filter(looksLikeChromiumProfileDir).sort()
@@ -194,7 +213,8 @@ async function chromiumSources(
       if (typeof host.setCookies === 'function' && canOpenSealed) {
         for (const file of CHROMIUM_FILES.cookies)
           if (await isFile(host, joinPath(path, file))) {
-            kinds.push('cookies')
+            if (appBound) limits.cookies = cookieLimit(browser)
+            else kinds.push('cookies')
             break
           }
       }

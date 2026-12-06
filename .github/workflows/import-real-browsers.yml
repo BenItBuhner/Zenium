@@ -65,6 +65,18 @@ jobs:
           }
           Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default" -Name | Select-Object -First 80
           Get-ChildItem "$env:LOCALAPPDATA\Microsoft\Edge\User Data\Default\Sessions*" -Recurse -Name
+      - name: Make a real Firefox profile
+        run: |
+          $ff = "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+          if (-not (Test-Path $ff)) { Write-Host "Firefox is not on this runner"; exit 0 }
+          $urls = 'mail','news','docs','music' | ForEach-Object { "http://$_.localhost:8765/$_.html" }
+          # Keep the windows on quit, as "Open previous windows and tabs" does.
+          Start-Process $ff -ArgumentList (@('-no-remote') + $urls)
+          Start-Sleep 30
+          taskkill /IM firefox.exe | Out-Null
+          Start-Sleep 10
+          Get-Process firefox -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-ChildItem "$env:APPDATA\Mozilla\Firefox\Profiles" -Recurse -Depth 1 -Name -Include *.jsonlz4,cookies.sqlite,places.sqlite,sessionstore-backups
       - name: Seed a login and a search engine into Edge
         run: node .github/smoke/seed-real-profile.mjs "$env:LOCALAPPDATA\Microsoft\Edge\User Data"
       - name: Import from the real profiles
@@ -73,11 +85,13 @@ jobs:
           ZENIUM_REAL_REPORT: ${{ github.workspace }}\import-report.json
           ZENIUM_REAL_EXPECT: >-
             [{"browser":"edge","kind":"tabs","min":3,"includes":"mail.localhost"},
-             {"browser":"edge","kind":"cookies","min":3,"includes":"signed-in-mail"},
              {"browser":"edge","kind":"passwords","min":1,"includes":"bennett"},
              {"browser":"edge","kind":"searchEngines","min":1,"includes":"docs.localhost"},
              {"browser":"edge","kind":"history","min":3},
-             {"browser":"chrome","kind":"tabs","min":3,"includes":"news.localhost"}]
+             {"browser":"chrome","kind":"tabs","min":3,"includes":"news.localhost"},
+             {"browser":"firefox","kind":"tabs","min":3,"includes":"docs.localhost"},
+             {"browser":"firefox","kind":"cookies","min":3,"includes":"signed-in-docs"},
+             {"browser":"firefox","kind":"history","min":3}]
         run: npx vitest run src/core/import/__tests__/realProfiles.test.ts
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
