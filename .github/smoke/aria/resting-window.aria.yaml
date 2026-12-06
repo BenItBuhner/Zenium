@@ -1,7 +1,4 @@
 - complementary "Sidebar":
-  - button "Minimize"
-  - button "Maximize"
-  - button "Close"
   - toolbar "Toolbar":
     - button "Back (Alt+←)"
     - button "Forward (Alt+→)" [disabled]

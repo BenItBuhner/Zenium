@@ -14,9 +14,16 @@ export function nativeCaption(state: UIState): boolean {
   return state.capabilities.windowControlsOverlay && state.window.chrome !== 'full'
 }
 
-/** A Windows browser window: the chrome draws the caption buttons (see `nativeCaption`). */
+/**
+ * A browser window on Windows or Linux: the chrome draws the caption buttons (see
+ * `nativeCaption`), always in the window's top trailing corner – never in the sidebar – and,
+ * where no top row shows, hidden until the cursor touches the top edge. macOS keeps its traffic
+ * lights; mobile hosts have no window buttons.
+ */
 export function ownCaption(state: UIState): boolean {
-  return state.capabilities.windowControlsOverlay && state.window.chrome === 'full'
+  if (state.window.chrome !== 'full') return false
+  if (state.capabilities.windowControlsOverlay) return true
+  return state.capabilities.windowControls && state.platform === 'linux'
 }
 
 /** The footprint of the chrome's caption buttons: three of Windows' 46-wide buttons. */

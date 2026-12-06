@@ -27,3 +27,33 @@ describe('caption buttons on Windows', () => {
     expect(ownCaption(state(false, 'full'))).toBe(false)
   })
 })
+
+describe('caption buttons on Linux', () => {
+  function linux(chrome: UIState['window']['chrome']): UIState {
+    return {
+      platform: 'linux',
+      capabilities: { windowControls: true, windowControlsOverlay: false },
+      window: { chrome }
+    } as unknown as UIState
+  }
+
+  it('draws them in the window corner, not in the sidebar', () => {
+    expect(ownCaption(linux('full'))).toBe(true)
+  })
+
+  it('leaves popups and app windows with their own title rows', () => {
+    expect(ownCaption(linux('popup'))).toBe(false)
+    expect(ownCaption(linux('app'))).toBe(false)
+  })
+
+  it('never on macOS or a host without window buttons', () => {
+    const mac = { ...linux('full'), platform: 'darwin' } as UIState
+    const android = {
+      ...linux('full'),
+      platform: 'android',
+      capabilities: { windowControls: false, windowControlsOverlay: false }
+    } as unknown as UIState
+    expect(ownCaption(mac)).toBe(false)
+    expect(ownCaption(android)).toBe(false)
+  })
+})

@@ -164,8 +164,8 @@ interface Props {
 export function SidebarTop({ state, tab, compact, showToolbar }: Props): JSX.Element {
   const isMac = state.platform === 'darwin'
   const fullscreen = state.window.fullscreen
-  // Linux: Zen draws the window buttons at the top of the sidebar. macOS uses the native
-  // traffic lights, which need left padding instead. A Windows browser window's buttons sit in
+  // macOS uses the native traffic lights, which need left padding. A Windows or Linux browser
+  // window's buttons never sit in the sidebar: they stand in
   // the toolbar row or wait at the top edge (`ownCaption`), so the sidebar starts at the top
   // with no title row, unless they stand over it (`captionOverSidebar`). Mobile hosts have none.
   const overlay = (nativeCaption(state) || captionOverSidebar(state)) && !fullscreen

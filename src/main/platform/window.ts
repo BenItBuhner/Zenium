@@ -88,6 +88,12 @@ const CAPTION_KEEP_ZONE = 72
  */
 const CAPTION_OVERLAY = process.platform === 'win32'
 /**
+ * Browser windows whose minimise / maximise / close the chrome draws itself, flush in the
+ * window's top trailing corner and hidden until the cursor touches the top edge: Windows (in
+ * place of the overlay) and Linux (in place of a row kept at the top of the sidebar).
+ */
+const OWN_CAPTION = process.platform === 'win32' || process.platform === 'linux'
+/**
  * The popup surface is kept loaded for this long after it was last shown, so the next picker
  * comes up without a document load; then it is closed to give its memory back.
  */
@@ -148,7 +154,7 @@ export class ElectronWindow implements WindowHost {
     // buttons are the system's, and the chrome draws the page alone inside them.
     const framed = init.chrome === 'page'
     this.nativeCaption = CAPTION_OVERLAY && !framed && init.chrome !== 'full'
-    this.revealsCaption = CAPTION_OVERLAY && !framed && init.chrome === 'full'
+    this.revealsCaption = OWN_CAPTION && !framed && init.chrome === 'full'
     let initial = init.bounds
     let displayId = init.displayId
     let anchor: Rect | null = null
