@@ -3374,49 +3374,30 @@ async function closeExtraWindows(s) {
 }
 
 /**
- * The next native menu `trigger` opens, with the item labelled `label` picked: the main-process
- * hook (`autoPickMenuItem`) closes the popup and runs the item's click, as a user's choice would,
- * since nobody is there to click on a native menu under Xvfb. Resolves with the menu's labels
- * and the pick; throws, with the labels the menu had, when no item bore the label.
+ * Open a context menu with `trigger` and pick its row labelled `label`, as a user does: every
+ * menu is the chrome's own panel (`MenuSheet`'s popover, `.zen-v2-menu`), so the row is found by
+ * its label and clicked. Resolves with the label picked and every row label the menu read.
  */
 async function pickFromNextMenu(s, label, trigger) {
-  const before = await s.app.evaluate(() => globalThis.__smoke.menus.length)
-  await s.app.evaluate((_electron, l) => {
-    globalThis.__smoke.autoPickMenuItem = l
-  }, label)
-  try {
-    await trigger()
-    const entry = await waitFor(
-      () =>
-        s.app.evaluate((_electron, n) => {
-          const m = globalThis.__smoke.menus
-          if (m.length <= n) return null
-          const e = m[m.length - 1]
-          if (!e.picked && !e.pickError) return null
-          const labels = []
-          const walk = (items) => {
-            for (const i of items || []) {
-              if (i.label) labels.push(i.label)
-              if (i.submenu) walk(i.submenu)
-            }
-          }
-          walk(e.items)
-          return { picked: e.picked ?? null, pickError: e.pickError ?? null, labels }
-        }, before),
-      10000,
-      `a menu with "${label}" picked`
-    )
-    if (entry.pickError) {
-      throw new Error(`${entry.pickError}; the menu read: ${entry.labels.join(' | ')}`)
-    }
-    return entry
-  } finally {
-    await s.app
-      .evaluate(() => {
-        globalThis.__smoke.autoPickMenuItem = null
-      })
-      .catch(() => undefined)
+  await trigger()
+  const menu = s.chrome.locator('.zen-v2-menu[role="menu"]').first()
+  await menu.waitFor({ state: 'visible', timeout: 10000 })
+  const labels = (await menu.locator('.zen-v2-menu-item > span.truncate').allInnerTexts()).map(
+    (t) => t.trim()
+  )
+  const row = menu
+    .locator('.zen-v2-menu-item')
+    .filter({ has: s.chrome.locator('span.truncate', { hasText: label }) })
+  const exact = []
+  for (let i = 0; i < (await row.count()); i++) {
+    const text = (await row.nth(i).locator('span.truncate').innerText()).trim()
+    if (text === label) exact.push(row.nth(i))
   }
+  if (!exact.length)
+    throw new Error(`no menu item labelled ${label}; the menu read: ${labels.join(' | ')}`)
+  await exact[0].click({ timeout: 5000 })
+  await menu.waitFor({ state: 'hidden', timeout: 5000 })
+  return { picked: label, pickError: null, labels }
 }
 
 /** The sidebar row of the tab titled `title`. */
@@ -5049,8 +5030,8 @@ async function scenarioWalkthrough() {
     // A tab group's saved form (TAB-16's desktop half, tabs-15): a folder whose tabs were closed
     // as one keeps their pages and stays in the sidebar as a SAVED group – the folder's row with
     // "saved" in its description, its pages listed under the unfolded header – and its Open
-    // brings them back as its tabs. Driven the way a user does it, through the native menus the
-    // hook picks from: the second fixture tab's row menu puts the tab in a new folder (the group
+    // brings them back as its tabs. Driven the way a user does it, through the chrome's menus the
+    // step picks from: the second fixture tab's row menu puts the tab in a new folder (the group
     // editor bubble opens on the new folder and Escape closes it), the folder's own menu closes
     // the folder (the tab goes, the folder stays saved with the page), a press on the header
     // unfolds the kept page and a press on the page opens the folder again (the tab is back in
@@ -5232,36 +5213,21 @@ async function scenarioWalkthrough() {
       await s.reset()
       const tab = (await s.tabs()).find((t) => t.url.startsWith(page.url))
       if (!tab) throw new Error('the fixture tab is missing')
-      const menusBefore = await s.app.evaluate(() => globalThis.__smoke.menus.length)
-      await s.app.evaluate(() => {
-        globalThis.__smoke.autoCloseMenuMs = 1200
-      })
       await s.app.evaluate(({ webContents }, id) => {
         const wc = webContents.fromId(id)
         wc.focus()
         wc.sendInputEvent({ type: 'mouseDown', button: 'right', x: 200, y: 150, clickCount: 1 })
         wc.sendInputEvent({ type: 'mouseUp', button: 'right', x: 200, y: 150, clickCount: 1 })
       }, tab.id)
-      const menu = await waitFor(
-        () =>
-          s.app.evaluate((_electron, n) => {
-            const m = globalThis.__smoke.menus
-            return m.length > n ? { items: m[m.length - 1].items.length } : null
-          }, menusBefore),
-        10000,
-        'page context menu recorded'
-      )
+      // The page's menu is the chrome's own panel, drawn over a picture of the page.
+      const menu = s.chrome.locator('.zen-v2-menu[role="menu"]').first()
+      await menu.waitFor({ state: 'visible', timeout: 10000 })
+      const items = await menu.locator('.zen-v2-menu-item').count()
+      if (!items) throw new Error('the page context menu has no rows')
       await s.shot('09-context-menu')
-      await waitFor(
-        () => s.app.evaluate(() => globalThis.__smoke.menus.at(-1).closed),
-        8000,
-        'context menu closed by the hook'
-      )
-      await s.app.evaluate(() => {
-        globalThis.__smoke.autoCloseMenuMs = 0
-      })
       await s.press('Escape')
-      return { items: menu.items }
+      await menu.waitFor({ state: 'hidden', timeout: 8000 })
+      return { items }
     })
 
     await s.step('second-instance', async () => {

@@ -13,6 +13,12 @@ import {
   hideFollowsCover
 } from '@renderer/lib/cover'
 import { useViewport } from '@renderer/lib/formFactor'
+import {
+  glanceParentFrozen,
+  glanceReport,
+  glanceViewPlaced,
+  type GlanceMotion
+} from '@renderer/lib/glanceMotion'
 import { landingStore, notePlacements } from '@renderer/lib/fullscreenLanding'
 import { overviewInteractive, stageStore } from '@renderer/lib/gestures/stage'
 import { phoneOnboardingCovers } from '@renderer/lib/onboarding'
@@ -82,7 +88,7 @@ export function useLayoutReporter(
   sidePanelRef: RefObject<HTMLDivElement | null>,
   state: UIState,
   ui: UiState,
-  glanceActive: boolean
+  glanceMotion: GlanceMotion
 ): LayoutInfo {
   const [area, setArea] = useState<Rect | null>(null)
   const [panelArea, setPanelArea] = useState<Rect | null>(null)
@@ -230,7 +236,18 @@ export function useLayoutReporter(
     if (wasFullscreen.current && fullscreenTabId === null) lastSent.current = ''
     wasFullscreen.current = fullscreenTabId !== null
     let deadline: ReturnType<typeof setTimeout> | null = null
+    // Glance's motion (`lib/glanceMotion.ts`): while the glance page is pictured where it
+    // stands, or the pictures that replace the pages are not painted yet, nothing is reported –
+    // the views stay exactly where they are; once they are, every view goes under them.
+    const glanceWord = glanceReport(glanceMotion)
     const evaluate = (): void => {
+      if (glanceWord === 'hold') return
+      if (glanceWord === 'hide') {
+        reportedHidden.current = true
+        waitingSince.current = null
+        send(true)
+        return
+      }
       let hidden = contentHidden
       // The lock cover never waits for its picture: a locked private page is hidden the moment
       // the cover is asked for, a frame of the cover's base ahead of the blurred picture being
@@ -284,19 +301,17 @@ export function useLayoutReporter(
       // a tab" button and the URL bar floating in it draw where the blank view would be.
       if (group) placements = placements.filter((p) => !isEmptySplitPane(state, p.tabId))
       let glance: LayoutReport['glance'] = null
-      if (state.glance) {
-        // The parent is frozen behind the glance card; the card itself appears once its open
-        // animation has run.
-        if (glanceActive) {
-          placements = placements.filter(
-            (p) =>
-              p.tabId !== state.glance!.parentTabId && !(group && group.tabIds.includes(p.tabId))
-          )
-          if (ui.glanceReady) {
-            const rect = glanceRect(page)
-            const c = viewCover(page, rect, band)
-            glance = { tabId: state.glance.tabId, rect, radius: 12, ...(c ? { cover: c } : {}) }
-          }
+      if (state.glance && glanceParentFrozen(glanceMotion)) {
+        // The parent is frozen behind its picture under the card; the glance page is placed in
+        // the card once the card has grown to its rest.
+        const parentId = state.glance.parentTabId
+        placements = placements.filter(
+          (p) => p.tabId !== parentId && !(group && group.tabIds.includes(p.tabId))
+        )
+        if (glanceViewPlaced(glanceMotion)) {
+          const rect = glanceRect(page)
+          const c = viewCover(page, rect, band)
+          glance = { tabId: state.glance.tabId, rect, radius: 12, ...(c ? { cover: c } : {}) }
         }
       }
       // The band's seat these rects were laid out under and where the page is now (§3.4): the
@@ -329,8 +344,7 @@ export function useLayoutReporter(
     panelArea,
     panelOpen,
     state,
-    ui.glanceReady,
-    glanceActive,
+    glanceMotion,
     contentHidden,
     overviewOpen,
     lockCover,

@@ -16604,3 +16604,17 @@ ol.zen-page-prose-list {
     forced-color-adjust: none;
   }
 }
+
+/*
+ * Settings › Animation speed › Instant (`lib/motion/scale.ts`): the duration tokens are 0 ms
+ * already, so everything that reads them lands at once; this stops the rest – transitions and
+ * animations written with their own lengths – the same way, loops included.
+ */
+:root[data-motion='off'] *,
+:root[data-motion='off'] *::before,
+:root[data-motion='off'] *::after {
+  animation-duration: var(--zen-motion-state) !important;
+  animation-delay: var(--zen-motion-state) !important;
+  transition-duration: var(--zen-motion-state) !important;
+  transition-delay: var(--zen-motion-state) !important;
+}

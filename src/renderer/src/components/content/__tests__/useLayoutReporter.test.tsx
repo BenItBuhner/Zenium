@@ -11,6 +11,7 @@ import { stageStore, type OverviewPhase } from '@renderer/lib/gestures/stage'
 import { registerRecedeLayer, recedeScale, type RecedeHandle } from '@renderer/lib/motion/recede'
 import { movePage, resetPageBand, seatBand } from '@renderer/lib/pageBand'
 import { contentAreaStore, uiStore } from '@renderer/lib/ui'
+import { IDLE } from '@renderer/lib/glanceMotion'
 import { useLayoutReporter } from '../useLayoutReporter'
 
 vi.mock('@renderer/lib/api', () => ({
@@ -94,7 +95,7 @@ function Probe({ state }: { state: UIState }): JSX.Element {
   const viewportRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const sidePanelRef = useRef<HTMLDivElement>(null)
-  useLayoutReporter(viewportRef, frameRef, sidePanelRef, state, uiStore.get(), false)
+  useLayoutReporter(viewportRef, frameRef, sidePanelRef, state, uiStore.get(), IDLE)
   return (
     <div ref={frameRef} data-frame>
       <div>

@@ -1,10 +1,4 @@
-import {
-  Menu,
-  nativeImage,
-  net,
-  webContents,
-  type MenuItemConstructorOptions
-} from 'electron'
+import { Menu, nativeImage, net, webContents, type MenuItemConstructorOptions } from 'electron'
 import type { MenuHost, MenuItemTemplate, MenuPopupOptions } from '../../core/platform'
 import { RendererMenuHost } from '../../core/rendererMenus'
 import { withMnemonics } from './menuMnemonics'

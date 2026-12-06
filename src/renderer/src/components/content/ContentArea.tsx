@@ -5,11 +5,12 @@ import type { Rect, SidePanelInfo, SplitGroup, UIState } from '@shared/types'
 import { BLANK_URL } from '@shared/url'
 import { cmd, run } from '@renderer/lib/api'
 import { devtoolsDockOf, devtoolsDockedInFrame } from '@renderer/lib/contentRadius'
+import { contentRadius } from '@renderer/lib/contentRadius'
 import { coverPrimed, hideFollowsCover } from '@renderer/lib/cover'
 import { fakeboxHoldsChrome, fakeboxMorphStore } from '@renderer/lib/fakeboxMorph'
+import { glanceMotionStore, glanceParentFrozen } from '@renderer/lib/glanceMotion'
 import { useViewport } from '@renderer/lib/formFactor'
 import { SPLIT_GAP, SPLIT_GAP_TOUCH, splitPaneRects } from '@renderer/lib/layout'
-import { MOTION_POP_MS } from '@renderer/lib/motion/tokens'
 import { bandSeatStore } from '@renderer/lib/pageBand'
 import { isPageTab } from '@renderer/lib/pages'
 import { isPdfViewerTab } from '@renderer/lib/pdfViewer'
@@ -22,7 +23,6 @@ import { useChord } from '@renderer/lib/shortcuts'
 import { useRecedeSurface } from '@renderer/hooks/useRecedeSurface'
 import { barStateOf } from '@renderer/lib/translate'
 import {
-  captureActiveTab,
   closeFindBar,
   closeZoom,
   menuAloneOverContent,
@@ -106,29 +106,19 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
       : toolboxDock === 'right'
         ? 'object-contain object-right-top'
         : 'object-contain object-left-top'
-  const glanceActive = ui.glanceActive
-  const glanceTabId = state.glance?.tabId ?? null
-  const glanceParentId = state.glance?.parentTabId ?? null
-
-  // Glance: freeze the parent behind a snapshot, animate the card in, then show the view.
-  useEffect(() => {
-    if (!glanceTabId) {
-      uiStore.set({ glanceActive: false, glanceReady: false })
-      return
-    }
-    let cancelled = false
-    void captureActiveTab(glanceParentId).then(() => {
-      if (cancelled) return
-      uiStore.set({ glanceActive: true })
-      // The card's pop (`zen-animate-pop`) and a two-frame margin, then the view shows.
-      setTimeout(() => {
-        if (!cancelled) uiStore.set({ glanceReady: true })
-      }, MOTION_POP_MS + 30)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [glanceTabId, glanceParentId])
+  // Glance's motion (`lib/glanceMotion.ts`): while the card is opening, open or being pictured
+  // on its way out, the parent page stands behind its picture in the frame's cover; a parent in
+  // a split keeps its panes' cover through the leave too, only the card travelling over them.
+  const glanceMotion = glanceMotionStore.use((s) => s.motion)
+  const glanceActive =
+    glanceParentFrozen(glanceMotion) ||
+    (glanceMotion.phase === 'leaving' && glanceMotion.scene.parentSplit)
+  const glanceParentId =
+    glanceMotion.phase === 'idle'
+      ? null
+      : glanceMotion.phase === 'framing'
+        ? glanceMotion.glance.parentTabId
+        : glanceMotion.scene.glance.parentTabId
 
   const { area, contentHidden } = useLayoutReporter(
     viewportRef,
@@ -136,7 +126,7 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
     sidePanelRef,
     state,
     ui,
-    glanceActive
+    glanceMotion
   )
   // The page-edge band's seat (motion spec §3.4, `lib/pageBand.ts`): the page's rect is the
   // viewport's less the band's seated height at its top – the reporter lays the views out under
@@ -482,6 +472,8 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
                  */}
                 {!phone &&
                   !ui.capture &&
+                  // Glance draws its own dim, rising and lifting with the card.
+                  glanceMotion.phase === 'idle' &&
                   ui.frameDialogCover === 0 &&
                   !panelAloneOverContent(ui) &&
                   !extensionChromeAloneOverContent(ui) &&
@@ -530,13 +522,8 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
                 edges={state.settings.splitEdgeZones}
               />
             )}
-            {glanceActive && state.glance && local && (
-              <GlanceFrame
-                state={state}
-                glance={state.glance}
-                area={local}
-                ready={ui.glanceReady}
-              />
+            {local && (
+              <GlanceFrame state={state} area={local} radius={contentRadius(state, formFactor)} />
             )}
             {ui.urlbar.open && local && !phone && hostsUrlbar && (
               <Urlbar

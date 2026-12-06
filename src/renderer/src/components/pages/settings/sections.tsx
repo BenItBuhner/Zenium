@@ -1,3 +1,4 @@
+import { MOTION_SCALE_LABELS, MOTION_SCALE_STEPS, motionScaleStep } from '@shared/motionScale'
 import type { ReactNode } from 'react'
 import { Check, CircleAlert, CreditCard, Fingerprint, MapPin } from 'lucide-react'
 import type { InternalPageSection } from '@shared/internalPages'
@@ -851,6 +852,27 @@ function lookSection({
   // Customise fonts (CT-25) follows Appearance and the zooms: what pages look like, before the
   // chrome's own look.
   groups.push(...fontsGroups({ state, set, localFonts, fontsDraft }))
+  // How fast the chrome moves (Settings › Animation speed): one slider from slow to instant.
+  groups.push({
+    id: 'motion',
+    heading: 'Animations',
+    rows: [
+      {
+        kind: 'slider',
+        id: 'motion-scale',
+        label: 'Animation speed',
+        description:
+          'From slow to instant, which turns animations off. Your system’s reduce-motion setting is always respected.',
+        keywords: ['motion', 'animation', 'transition', 'reduce motion', 'instant', 'speed'],
+        value: motionScaleStep(s.motionScale ?? 1),
+        min: 0,
+        max: MOTION_SCALE_STEPS.length - 1,
+        step: 1,
+        format: (v) => MOTION_SCALE_LABELS[v] ?? 'Normal',
+        onChange: (v) => set({ motionScale: MOTION_SCALE_STEPS[v] ?? 1 })
+      }
+    ]
+  })
   groups.push({
     id: 'app-icon',
     heading: 'App icon',

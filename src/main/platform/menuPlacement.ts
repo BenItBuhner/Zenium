@@ -120,7 +120,8 @@ export function withEditRoles(
     }
     const edit = EDIT_ROLES[item.role]
     if (!edit) continue
-    const { role: _role, ...rest } = item
+    const rest: MenuItemTemplate = { ...item }
+    delete rest.role
     out.push({
       ...rest,
       ...(edit.key && !item.hint ? { hint: editHint(edit.key, edit.shift, platform) } : {}),

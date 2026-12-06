@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { UIState } from '@shared/types'
 import {
   PRIVATE_THEME,
@@ -13,6 +13,7 @@ import {
 } from '@shared/theme'
 import { contentRadius } from '@renderer/lib/contentRadius'
 import { isTouchLayout, type FormFactor } from '@renderer/lib/formFactor'
+import { setMotionScale } from '@renderer/lib/motion/scale'
 import { usePrivateSurface } from '@renderer/lib/privateSurface'
 import { activeSpace, isDarkScheme } from '@renderer/lib/selectors'
 
@@ -110,6 +111,10 @@ export function useTheme(state: UIState, formFactor: FormFactor = 'desktop'): Re
     mq.addEventListener('change', listener)
     return () => mq.removeEventListener('change', listener)
   }, [])
+
+  // Settings › Animation speed: every duration the chrome runs, at the user's multiple.
+  const motion = state.settings.motionScale
+  useLayoutEffect(() => setMotionScale(motion ?? 1), [motion])
 
   const space = activeSpace(state)
   const systemDark = state.systemDark ?? mediaDark

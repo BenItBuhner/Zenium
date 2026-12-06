@@ -6,6 +6,7 @@
  */
 import { isAtRest, stepSpring, type SpringConfig, type SpringState } from '@shared/spring'
 import { cancelFrame, requestFrame } from './clock'
+import { motionOff, motionScale } from './scale'
 
 export { SPRING_GENTLE, SPRING_SNAPPY, isAtRest, stepSpring } from '@shared/spring'
 export type { SpringConfig, SpringState } from '@shared/spring'
@@ -101,7 +102,10 @@ export class SpringAnimation {
 
   private readonly tick = (now: number): void => {
     // A stalled tab must not turn into one huge step.
-    const dt = Math.min(SPRING_STEP_CLAMP_MS / 1000, Math.max(0.001, (now - this.last) / 1000))
+    // The user's animation speed (Settings › Animation speed) runs the spring's clock faster or
+    // slower; the clamp is on the frame's real time, before the stretch.
+    const real = Math.min(SPRING_STEP_CLAMP_MS / 1000, Math.max(0.001, (now - this.last) / 1000))
+    const dt = real / Math.max(0.05, motionScale())
     this.last = now
     this.state = stepSpring(this.state, this.target, dt, this.config)
     // The frame stays on the books through `onFrame`, so a `stop` or a `settle` made there ends
@@ -127,6 +131,9 @@ export class SpringAnimation {
 }
 
 export function reducedMotion(): boolean {
+  // Animations turned off in Settings (Animation speed › Instant) read as the strongest reduced
+  // motion: the fade that stands in for a travel is itself 0 ms long then.
+  if (motionOff()) return true
   return (
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&

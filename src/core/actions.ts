@@ -141,7 +141,8 @@ export class Actions {
       case 'tab.new':
         return this.browser.openNewTab(win)
       case 'tab.close':
-        if (glance && ctx.sourceTabId === glance.tabId) return tabs.closeGlance(win)
+        if (glance && ctx.sourceTabId === glance.tabId)
+          return this.browser.emit('glance.leave', { outcome: 'close' }, win)
         if (active) void tabs.requestClose(active.id, false, win)
         return
       case 'tab.reopenClosed':
@@ -190,7 +191,10 @@ export class Actions {
         // Chrome's tab search: the chrome opens the popover from the sidebar's top row.
         return this.browser.emit('tabsearch.open', undefined, win)
       case 'glance.expand':
-        return tabs.expandGlance(win)
+        // The chrome animates the card out to the frame and runs the expand (`glance.leave`).
+        return win.glance
+          ? this.browser.emit('glance.leave', { outcome: 'expand' }, win)
+          : undefined
 
       // --- resource governor ---
       case 'tab.freezeOthers':

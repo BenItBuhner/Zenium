@@ -2835,6 +2835,7 @@ describe('the section model', () => {
     expect(section('look').groups.map((g) => g.id)).toEqual([
       'appearance',
       'fonts',
+      'motion',
       'app-icon',
       'bookmarks',
       'url-bar',
@@ -2848,6 +2849,7 @@ describe('the section model', () => {
     expect(phone.groups.map((g) => g.id)).toEqual([
       'appearance',
       'fonts',
+      'motion',
       'app-icon',
       'url-bar',
       'home',
