@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { HostCapabilities, Platform as PlatformOs } from '../../shared/types'
+import type { HostCapabilities, Platform as PlatformOs, SplitGroup } from '../../shared/types'
 import { Browser } from '../browser'
 import type { Platform, StoreIO, TabView, TabViewHost, WindowHost } from '../platform'
 import type { ZenWindow } from '../window'
@@ -300,12 +300,12 @@ describe('Ctrl+Shift+T', () => {
 })
 
 describe('Ctrl+Shift+T on a split view pane', () => {
-  const groupOf = (h: Harness, url: string) => {
+  const groupOf = (h: Harness, url: string): SplitGroup | undefined => {
     const tab = h.tabByUrl(url) as { splitGroupId?: string | null } | undefined
     const id = tab?.splitGroupId
     return id ? h.browser.state.model.splitGroups[id] : undefined
   }
-  const paneUrls = (h: Harness, url: string) =>
+  const paneUrls = (h: Harness, url: string): string[] | undefined =>
     groupOf(h, url)?.tabIds.map((id) => h.browser.tabs.tab(id)!.url)
 
   it('brings a two-pane split back, in its old layout and order', () => {
