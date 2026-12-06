@@ -3376,27 +3376,39 @@ async function closeExtraWindows(s) {
 /**
  * Open a context menu with `trigger` and pick its row labelled `label`, as a user does: every
  * menu is the chrome's own panel (`MenuSheet`'s popover, `.zen-v2-menu`), so the row is found by
- * its label and clicked. Resolves with the label picked and every row label the menu read.
+ * its label – in the root panel, else in its submenus, each opened by a click – and clicked. Resolves with the label picked and every row label the menu read.
  */
 async function pickFromNextMenu(s, label, trigger) {
   await trigger()
-  const menu = s.chrome.locator('.zen-v2-menu[role="menu"]').first()
-  await menu.waitFor({ state: 'visible', timeout: 10000 })
-  const labels = (await menu.locator('.zen-v2-menu-item > span.truncate').allInnerTexts()).map(
-    (t) => t.trim()
-  )
-  const row = menu
-    .locator('.zen-v2-menu-item')
-    .filter({ has: s.chrome.locator('span.truncate', { hasText: label }) })
-  const exact = []
-  for (let i = 0; i < (await row.count()); i++) {
-    const text = (await row.nth(i).locator('span.truncate').innerText()).trim()
-    if (text === label) exact.push(row.nth(i))
+  const panels = s.chrome.locator('.zen-v2-menu[role="menu"]')
+  const root = panels.first()
+  await root.waitFor({ state: 'visible', timeout: 10000 })
+  const textOf = async (row) => (await row.locator('span.truncate').innerText()).trim()
+  const labels = []
+  /** The row labelled `label` in the panel at `depth`, opening its submenus in turn (depth first). */
+  const find = async (depth) => {
+    const panel = panels.nth(depth)
+    await panel.waitFor({ state: 'visible', timeout: 5000 })
+    const rows = panel.locator('.zen-v2-menu-item')
+    const n = await rows.count()
+    for (let i = 0; i < n; i++) {
+      const text = await textOf(rows.nth(i))
+      labels.push(text)
+      if (text === label) return rows.nth(i)
+    }
+    for (let i = 0; i < n; i++) {
+      const row = rows.nth(i)
+      if ((await row.getAttribute('aria-haspopup')) !== 'menu' || (await row.isDisabled())) continue
+      await row.click({ timeout: 5000 })
+      const found = await find(depth + 1)
+      if (found) return found
+    }
+    return null
   }
-  if (!exact.length)
-    throw new Error(`no menu item labelled ${label}; the menu read: ${labels.join(' | ')}`)
-  await exact[0].click({ timeout: 5000 })
-  await menu.waitFor({ state: 'hidden', timeout: 5000 })
+  const row = await find(0)
+  if (!row) throw new Error(`no menu item labelled ${label}; the menu read: ${labels.join(' | ')}`)
+  await row.click({ timeout: 5000 })
+  await root.waitFor({ state: 'hidden', timeout: 5000 })
   return { picked: label, pickError: null, labels }
 }
 
