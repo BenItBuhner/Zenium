@@ -565,9 +565,11 @@ function connectedGroups(
       id: 'sync-where',
       heading: account
         ? SYNC_COPY.whereAccount
-        : server
-          ? SYNC_COPY.whereServer
-          : SYNC_COPY.whereFolder,
+        : server?.linkedTo
+          ? SYNC_COPY.whereLinked
+          : server
+            ? SYNC_COPY.whereServer
+            : SYNC_COPY.whereFolder,
       rows: [
         ...(account
           ? connectedAccountRows(sync)

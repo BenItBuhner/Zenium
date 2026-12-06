@@ -206,6 +206,7 @@ export const SYNC_COPY = {
   accountRefused: 'Your Zenium account did not accept the request.',
   // Link devices with a code (`shared/syncLink.ts`): the quick way, no account and no passphrase.
   linkHeading: 'Link your devices',
+  whereLinked: 'Where it syncs',
   linkIntro:
     'The quickest way: show a code on one device and scan it on the other. No account and no passphrase to type – everything stays end-to-end encrypted.',
   linkShow: 'Link a phone or computer',
