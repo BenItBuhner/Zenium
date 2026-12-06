@@ -89,6 +89,8 @@ function DesktopOnboarding({
   // Chrome's first-run offer: the browsers found on this computer, probed as the tour opens
   // (files alone are no offer). The step joins the tour once the probe answers.
   const [found, setFound] = useState<ImportSource[]>([])
+  /** The `ImportSource.id` picked on the import step; null is "Not now". */
+  const [importFrom, setImportFrom] = useState<string | null>(null)
   /** The user picked on the import step; until then the first browser found is the pick. */
   const pickedImport = useRef(false)
   useEffect(() => {
@@ -112,8 +114,6 @@ function DesktopOnboarding({
   )
   const features = useMemo(() => tourFeatures({ sync }, touchOnly), [sync, touchOnly])
   const [step, setStep] = useState<TourStep>('welcome')
-  /** The `ImportSource.id` picked on the import step; null is "Not now". */
-  const [importFrom, setImportFrom] = useState<string | null>(null)
   const [scheme, setScheme] = useState<ColorScheme>('system')
   // In the EEA the search step is the choice screen (W6-2): nothing picked in advance, the
   // step's own "Set as default" / "Skip for now" in the footer, and the core told at once.
