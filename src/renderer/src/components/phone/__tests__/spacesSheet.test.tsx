@@ -20,6 +20,7 @@ import { run } from '@renderer/lib/api'
 import { openOverlay } from '@renderer/lib/ui'
 import { OVERVIEW_LABELS } from '@shared/overviewMenu'
 import { SpacesSheet } from '../SpacesSheet'
+import { LONG_PRESS_MS as SHEET_HOLD_MS } from '../useLongPress'
 
 /*
  * The Spaces sheet (tab overview cleanup spec §1): the overview's title opens the Spaces
@@ -165,19 +166,27 @@ describe('the Spaces sheet (§1)', () => {
     expect(items.map((r) => r.querySelector('.flex-1')?.textContent)).toEqual([
       'Work',
       'Home',
+      OVERVIEW_LABELS.editSpace,
       OVERVIEW_LABELS.newSpace
     ])
     // The counts are the header's: Home's private tab is not among its cards (TAB-02).
     expect(items.map((r) => r.querySelector('.tabular-nums')?.textContent ?? '')).toEqual([
       '3 tabs',
       '1 tab',
+      '',
       ''
     ])
-    expect(items.map((r) => r.getAttribute('aria-current'))).toEqual(['true', null, null])
-    expect(items.map((r) => Boolean(r.querySelector('[data-check]')))).toEqual([true, false, false])
+    expect(items.map((r) => r.getAttribute('aria-current'))).toEqual(['true', null, null, null])
+    expect(items.map((r) => Boolean(r.querySelector('[data-check]')))).toEqual([
+      true,
+      false,
+      false,
+      false
+    ])
     expect(items.map((r) => r.dataset.testid)).toEqual([
       'spaces-sheet-space',
       'spaces-sheet-space',
+      'spaces-sheet-edit',
       'spaces-sheet-new'
     ])
     // Work's dot in its theme's accent; Home, with no theme, the ink ring.
@@ -200,9 +209,76 @@ describe('the Spaces sheet (§1)', () => {
 
   it('New Space… opens the space editor over the tab in view', () => {
     sheet(stateOf('work'))
-    act(() => rows()[2]!.click())
+    act(() => rows()[3]!.click())
     settle()
     expect(openOverlay).toHaveBeenCalledWith('space-editor', 'w1', null)
     expect(run).not.toHaveBeenCalled()
+  })
+
+  it('Edit Space… opens the space editor on the current space', () => {
+    sheet(stateOf('home'))
+    act(() => rows()[2]!.click())
+    settle()
+    expect(openOverlay).toHaveBeenCalledWith('space-editor', 'h1', 'home')
+  })
+
+  it('a held space row opens that space’s menu once the sheet is gone, and the lift that follows is no pick', () => {
+    sheet(stateOf('work'))
+    const home = rows()[1]!
+    act(() => {
+      home.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 })
+      )
+    })
+    act(() => vi.advanceTimersByTime(SHEET_HOLD_MS))
+    act(() => {
+      home.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+      home.click()
+    })
+    settle()
+    expect(run).toHaveBeenCalledWith('space.contextMenu', { spaceId: 'home' })
+    expect(run).not.toHaveBeenCalledWith('space.activate', expect.anything())
+  })
+
+  it('a press that drifts is the sheet’s drag, never a hold; a short press is a pick', () => {
+    sheet(stateOf('work'))
+    let home = rows()[1]!
+    act(() => {
+      home.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 })
+      )
+      home.dispatchEvent(
+        new PointerEvent('pointermove', { bubbles: true, clientX: 10, clientY: 40 })
+      )
+    })
+    act(() => vi.advanceTimersByTime(SHEET_HOLD_MS * 2))
+    expect(run).not.toHaveBeenCalled()
+    sheet(stateOf('work'))
+    home = rows()[1]!
+    act(() => {
+      home.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 })
+      )
+    })
+    act(() => vi.advanceTimersByTime(SHEET_HOLD_MS / 2))
+    act(() => {
+      home.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+      home.click()
+    })
+    settle()
+    expect(run).toHaveBeenCalledWith('space.activate', { spaceId: 'home' })
+    expect(run).not.toHaveBeenCalledWith('space.contextMenu', expect.anything())
+  })
+
+  it('the WebView’s long-press menu gesture opens the space’s menu too, once', () => {
+    sheet(stateOf('work'))
+    const home = rows()[1]!
+    act(() => {
+      home.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    })
+    settle()
+    expect(vi.mocked(run).mock.calls.filter(([c]) => c === 'space.contextMenu')).toEqual([
+      ['space.contextMenu', { spaceId: 'home' }]
+    ])
   })
 })

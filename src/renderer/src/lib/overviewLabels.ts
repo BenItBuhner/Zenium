@@ -15,9 +15,11 @@ export function tabCardLabel(
   position: number,
   count: number,
   current = false,
-  sleeping = false
+  sleeping = false,
+  pinned = false
 ): string {
   const parts = [title, `tab ${position} of ${count}`]
+  if (pinned) parts.push('pinned')
   if (current) parts.push('current')
   if (sleeping) parts.push('sleeping')
   return parts.join(', ')

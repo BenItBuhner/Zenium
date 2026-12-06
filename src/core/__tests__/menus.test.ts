@@ -7135,3 +7135,24 @@ describe('directedNavigationHistory', () => {
     expect(directedNavigationHistory([], -1, 'back', 8)).toEqual([])
   })
 })
+
+describe('the space menu', () => {
+  const spaceMenu = (h: Harness): string[] => {
+    const spaceId = h.browser.state.model.spaces[0]!.id
+    h.browser.handleCommand(h.win, 'space.contextMenu', { spaceId })
+    return labels(h.shown())
+  }
+
+  it('offers Open in New Window on the desktop, and not on the phone (one window): the Spaces sheet’s hold', () => {
+    expect(spaceMenu(harness(DESKTOP))).toContain('Open in New Window')
+    const phone = spaceMenu(harness(ANDROID, { formFactor: 'phone' }))
+    expect(phone).not.toContain('Open in New Window')
+    expect(phone).toEqual(expect.arrayContaining(['Edit Space…', 'Change Theme…', 'Delete Space']))
+  })
+
+  it('names the space it acts on, for the phone sheet’s title', () => {
+    const h = harness(ANDROID, { formFactor: 'phone' })
+    spaceMenu(h)
+    expect(h.where()).toMatchObject({ title: h.browser.state.model.spaces[0]!.name })
+  })
+})
