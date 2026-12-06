@@ -101,6 +101,10 @@ export function fullDiskAccessMessage(): string {
 export const VAULT_LOCKED_MESSAGE =
   'The password vault is locked. Unlock it in Settings, Passwords, then try again.'
 
+/** No vault yet, and no system keyring to protect one: it needs a passphrase first. */
+export const VAULT_SETUP_MESSAGE =
+  'Passwords need a vault first. Set a vault passphrase in Settings, Passwords, then try again.'
+
 /** A failure the user can act on; `refusal` marks the running-browser lock. */
 export class ImportError extends Error {
   constructor(
@@ -759,6 +763,7 @@ export class ImportService {
     const passwords = this.browser.passwords
     if (passwords.store.unlocked()) return
     const gate = await passwords.unlock()
+    if (gate.status === 'setup-passphrase') throw new ImportError(VAULT_SETUP_MESSAGE)
     if (gate.status !== 'ok' || !passwords.store.unlocked())
       throw new ImportError(VAULT_LOCKED_MESSAGE)
   }

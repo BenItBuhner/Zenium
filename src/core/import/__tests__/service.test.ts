@@ -21,7 +21,8 @@ import {
   ImportService,
   fullDiskAccessMessage,
   lockedMessage,
-  VAULT_LOCKED_MESSAGE
+  VAULT_LOCKED_MESSAGE,
+  VAULT_SETUP_MESSAGE
 } from '../service'
 import { FILE_SOURCE_IDS } from '../sources'
 import type { ImportedVisit } from '../types'
@@ -60,7 +61,7 @@ interface Harness {
     unlocked: boolean
     rows: ImportRow[]
     addresses: AddressEntry[]
-    unlockAnswer: 'ok' | 'denied'
+    unlockAnswer: 'ok' | 'denied' | 'setup-passphrase'
   }
   files: PickedTextFile[]
   pickOptions: unknown[]
@@ -709,6 +710,16 @@ describe('ImportService: browser profiles', () => {
     expect(result.kinds).toEqual(['bookmarks'])
     expect(result.results.history).toBeUndefined()
     expect(h.host.copyRequests).toEqual([])
+  })
+
+  it('says a vault that does not exist yet needs a passphrase', async () => {
+    const h = harness()
+    await seedChrome(h.host)
+    h.vault.unlocked = false
+    h.vault.unlockAnswer = 'setup-passphrase'
+    const [source] = await h.service.sources()
+    const result = (await h.service.run(source.id, ['passwords']))!
+    expect(result.results.passwords?.error).toBe(VAULT_SETUP_MESSAGE)
   })
 
   it('unlocks the vault before writing passwords and reports a vault that stays locked', async () => {
