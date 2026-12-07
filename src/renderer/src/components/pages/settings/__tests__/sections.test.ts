@@ -43,6 +43,7 @@ import {
   DEFAULT_SETTINGS,
   INACTIVE_TAB_AUTO_CLOSE_DAYS,
   emptyAgentServerStatus,
+  emptyAgentClientsStatus,
   emptyAgentSkillStatus,
   emptyAutofillUIState,
   emptyPasswordsStatus,
@@ -316,6 +317,7 @@ function state(patch: Partial<UIState> = {}, settings: Partial<Settings> = {}): 
     awayAgents: [],
     agentServer: emptyAgentServerStatus(),
     agentSkills: emptyAgentSkillStatus(),
+    agentClients: emptyAgentClientsStatus(),
     updates: emptyUpdateStatus('0.3.0-test', { os: 'android', arch: 'arm64', kind: 'apk' }),
     passwords: emptyPasswordsStatus(),
     autofill: emptyAutofillUIState(),
@@ -2835,6 +2837,7 @@ describe('the section model', () => {
     expect(section('look').groups.map((g) => g.id)).toEqual([
       'appearance',
       'fonts',
+      'motion',
       'app-icon',
       'bookmarks',
       'url-bar',
@@ -2848,6 +2851,7 @@ describe('the section model', () => {
     expect(phone.groups.map((g) => g.id)).toEqual([
       'appearance',
       'fonts',
+      'motion',
       'app-icon',
       'url-bar',
       'home',
@@ -7299,8 +7303,15 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
     expect(patches).toEqual([{ unloadEnabled: false }])
   })
 
+  /** The desktop with Automatic sleeping tabs handed over to Custom's fixed timers. */
+  const CUSTOM_STATE = (settings: Partial<Settings> = {}): UIState => {
+    const s = DESKTOP_STATE(settings)
+    s.settings.resources = { ...s.settings.resources, mode: 'custom' }
+    return s
+  }
+
   it('maps Chrome’s tiers onto unloadTimeoutMinutes as a radio – Moderate 6 h, Balanced 4 h, Maximum 2 h – and lists the shipped 20 minutes in its place as Custom', () => {
-    const { model, patches } = perf(DESKTOP_STATE())
+    const { model, patches } = perf(CUSTOM_STATE())
     const tier = row(model, 'memory-saver-tier')
     if (tier.kind !== 'value') throw new Error('not a choice')
     expect(tier.label).toBe('Memory Saver options')
@@ -7310,42 +7321,62 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
     // where it falls, shortest last, and picked (the migration affordance, pr-584 §D (3)); a
     // fresh desktop profile starts on Balanced (`freshPerformanceDefaults`, the core's).
     expect(tier.options.map((o) => [o.value, o.label])).toEqual([
+      ['auto', 'Automatic (recommended)'],
       ['360', 'Moderate'],
-      ['240', 'Balanced (recommended)'],
+      ['240', 'Balanced'],
       ['120', 'Maximum'],
       ['20', 'Custom – 20 minutes']
     ])
     expect(tier.value).toBe('20')
-    expect(tier.options.map((o) => o.description)).toEqual([
+    expect(tier.options.slice(1).map((o) => o.description)).toEqual([
       'Get moderate memory savings. Your tabs become inactive after a longer period of time – 6 hours.',
       'Get balanced memory savings. Your tabs become inactive after an optimal period of time – 4 hours.',
       'Get maximum memory savings. Your tabs become inactive after a shorter period of time – 2 hours.',
       'The timer set before these options; kept until you pick one of them.'
     ])
     tier.onChange('120')
-    expect(patches).toEqual([{ unloadTimeoutMinutes: 120 }])
+    expect(patches).toEqual([
+      { unloadTimeoutMinutes: 120, resources: expect.objectContaining({ mode: 'custom' }) }
+    ])
 
     // On a tier, Chrome's three alone; an off-tier value between two tiers sits between them.
-    const onTier = row(
-      perf(DESKTOP_STATE({ unloadTimeoutMinutes: 240 })).model,
-      'memory-saver-tier'
-    )
+    const onTier = row(perf(CUSTOM_STATE({ unloadTimeoutMinutes: 240 })).model, 'memory-saver-tier')
     if (onTier.kind !== 'value') throw new Error('not a choice')
-    expect(onTier.options.map((o) => o.value)).toEqual(['360', '240', '120'])
+    expect(onTier.options.map((o) => o.value)).toEqual(['auto', '360', '240', '120'])
     expect(onTier.value).toBe('240')
     const between = row(
-      perf(DESKTOP_STATE({ unloadTimeoutMinutes: 180 })).model,
+      perf(CUSTOM_STATE({ unloadTimeoutMinutes: 180 })).model,
       'memory-saver-tier'
     )
     if (between.kind !== 'value') throw new Error('not a choice')
-    expect(between.options.map((o) => o.value)).toEqual(['360', '240', '180', '120'])
-    expect(between.options[2].label).toBe('Custom – 3 hours')
-    const longer = row(
-      perf(DESKTOP_STATE({ unloadTimeoutMinutes: 720 })).model,
-      'memory-saver-tier'
-    )
+    expect(between.options.map((o) => o.value)).toEqual(['auto', '360', '240', '180', '120'])
+    expect(between.options[3].label).toBe('Custom – 3 hours')
+    const longer = row(perf(CUSTOM_STATE({ unloadTimeoutMinutes: 720 })).model, 'memory-saver-tier')
     if (longer.kind !== 'value') throw new Error('not a choice')
-    expect(longer.options.map((o) => o.value)).toEqual(['720', '360', '240', '120'])
+    expect(longer.options.map((o) => o.value)).toEqual(['auto', '720', '360', '240', '120'])
+  })
+
+  it('offers Automatic first on the desktop and checks it while Automatic sleeping tabs run – never a timer the browser is not using', () => {
+    const { model, patches } = perf(DESKTOP_STATE({ unloadTimeoutMinutes: 240 }))
+    const tier = row(model, 'memory-saver-tier')
+    if (tier.kind !== 'value') throw new Error('not a choice')
+    expect(tier.value).toBe('auto')
+    expect(tier.options[0].label).toBe('Automatic (recommended)')
+    // One recommendation on the radio.
+    expect(tier.options.filter((o) => o.label.includes('recommended'))).toHaveLength(1)
+    tier.onChange('auto')
+    expect(patches.at(-1)).toEqual({ resources: expect.objectContaining({ mode: 'auto' }) })
+    // Without the governor (switched off) nothing runs Automatic: Chrome's tiers alone.
+    const off = perf(
+      DESKTOP_STATE({
+        unloadTimeoutMinutes: 240,
+        resources: { ...DESKTOP_STATE().settings.resources, enabled: false }
+      })
+    ).model
+    const plain = row(off, 'memory-saver-tier')
+    if (plain.kind !== 'value') throw new Error('not a choice')
+    expect(plain.options.map((o) => o.value)).toEqual(['360', '240', '120'])
+    expect(plain.value).toBe('240')
   })
 
   it('lays the tier radio, the sites list and both Add rows out at .4 while Memory Saver is off (§10.4)', () => {
@@ -7758,6 +7789,7 @@ describe('ID-08’s Sync category on a phone', () => {
       accountLink: null,
       accountLinkFailure: null,
       accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] },
       ...patch
     }
   }
@@ -8452,9 +8484,9 @@ describe('ID-08’s Sync category on a phone', () => {
 
   it('ID-32: a host that reaches a WebDAV server opens the setup with Sync through – a value row of two radios, the folder picked – and names the server in the paragraph; without the host’s half there is no such row, whatever the draft says', () => {
     const model = section('sync', withServer())
-    expect(model.groups[0]?.heading).toBe('Set up sync')
-    expect(model.groups[0]?.description).toBe(SERVER_INTRO)
-    expect(model.groups[0]?.rows.map((r) => r.id)).toEqual([
+    expect(model.groups.find((g) => g.id === 'sync-setup')?.heading).toBe('Set up sync')
+    expect(model.groups.find((g) => g.id === 'sync-setup')?.description).toBe(SERVER_INTRO)
+    expect(model.groups.find((g) => g.id === 'sync-setup')?.rows.map((r) => r.id)).toEqual([
       'sync-transport',
       'sync-folder',
       'sync-device-name',
@@ -8508,7 +8540,7 @@ describe('ID-08’s Sync category on a phone', () => {
     expect(syncSetupStore.get()).toMatchObject({ transport: 'webdav', probe: { state: 'idle' } })
 
     const model = build()
-    expect(model.groups[0]?.rows.map((r) => r.id)).toEqual([
+    expect(model.groups.find((g) => g.id === 'sync-setup')?.rows.map((r) => r.id)).toEqual([
       'sync-transport',
       'sync-webdav-url',
       'sync-webdav-username',
@@ -8658,12 +8690,11 @@ describe('ID-08’s Sync category on a phone', () => {
     const back = row(short, 'sync-transport')
     if (back.kind !== 'value') throw new Error('not a value row')
     back.onChange('folder')
-    expect(build().groups[0]?.rows.map((r) => r.id)).toEqual([
-      'sync-transport',
-      'sync-folder',
-      'sync-device-name',
-      'sync-turn-on'
-    ])
+    expect(
+      build()
+        .groups.find((g) => g.id === 'sync-setup')
+        ?.rows.map((r) => r.id)
+    ).toEqual(['sync-transport', 'sync-folder', 'sync-device-name', 'sync-turn-on'])
     expect(syncSetupStore.get().webdav.username).toBe('alice')
     expect(actionRow(build(), 'sync-turn-on').description).toBe('Choose a sync folder first.')
   })
@@ -8791,6 +8822,7 @@ describe('ID-08’s Sync category on a phone', () => {
     const model = section('sync', syncState(onServer()))
     expect(model.groups.map((g) => g.id)).toEqual([
       'sync-status',
+      'sync-link',
       'sync-where',
       'sync-devices',
       'sync-scope',
@@ -8893,6 +8925,7 @@ describe('ID-08’s Sync category on a phone', () => {
     // The desktop's buttons: Sync now and Turn off…; the server's rows carry none.
     expect(desktopButtons(syncState(onServer()))).toEqual([
       ['sync-now', 'Sync now'],
+      ['sync-link-show', 'Show code…'],
       ['sync-disconnect', 'Turn off…']
     ])
     // The device name and the way off stand as they do with a folder.
@@ -9024,6 +9057,7 @@ describe('ID-08’s Sync category on a phone', () => {
     // The same rows on the desktop: a message row with no button, the field under it.
     expect(desktopButtons(syncState(onServer({ authRefused: true })))).toEqual([
       ['sync-now', 'Sync now'],
+      ['sync-link-show', 'Show code…'],
       ['sync-disconnect', 'Turn off…']
     ])
     // A folder transport's page never shows the row, whatever an older status carries.
@@ -9050,6 +9084,7 @@ describe('ID-08’s Sync category on a phone', () => {
     expect(hits('app-pass')).toEqual([])
     expect(searchRows(models, 'server address')[0]?.caption).toBe('Sync › Set up sync')
     expect(desktopButtons(withServer())).toEqual([
+      ['sync-join', 'Join…'],
       ['sync-webdav-test', 'Test'],
       ['sync-turn-on', 'Turn on…']
     ])
@@ -9106,8 +9141,8 @@ describe('ID-08’s Sync category on a phone', () => {
   it('the Zenium account: a host that reaches the service opens Sync through with the account first, picked and recommended, then the folder and the server; Sign in is the setup’s one row and Turn on sync waits for it', () => {
     invoke.mockClear()
     const model = section('sync', withAccount())
-    expect(model.groups[0]?.description).toBe(ACCOUNT_INTRO)
-    expect(model.groups[0]?.rows.map((r) => r.id)).toEqual([
+    expect(model.groups.find((g) => g.id === 'sync-setup')?.description).toBe(ACCOUNT_INTRO)
+    expect(model.groups.find((g) => g.id === 'sync-setup')?.rows.map((r) => r.id)).toEqual([
       'sync-transport',
       'sync-account-sign-in',
       'sync-device-name',
@@ -9143,18 +9178,18 @@ describe('ID-08’s Sync category on a phone', () => {
     expect(turnOn.description).toBe('Sign in to your Zenium account first.')
     expect(turnOn.form?.render(() => undefined)).toBeNull()
     expect(desktopButtons(withAccount())).toEqual([
+      ['sync-join', 'Join…'],
       ['sync-account-sign-in', 'Sign in'],
       ['sync-turn-on', 'Turn on…']
     ])
 
     // The other two stay a pick away, their rows as before.
     transport.onChange('folder')
-    expect(section('sync', withAccount()).groups[0]?.rows.map((r) => r.id)).toEqual([
-      'sync-transport',
-      'sync-folder',
-      'sync-device-name',
-      'sync-turn-on'
-    ])
+    expect(
+      section('sync', withAccount())
+        .groups.find((g) => g.id === 'sync-setup')
+        ?.rows.map((r) => r.id)
+    ).toEqual(['sync-transport', 'sync-folder', 'sync-device-name', 'sync-turn-on'])
     transport.onChange('webdav')
     expect(findRow(section('sync', withAccount()).groups, 'sync-webdav-url')).not.toBeNull()
     expect(findRow(section('sync', withAccount()).groups, 'sync-account-sign-in')).toBeNull()
@@ -9162,7 +9197,7 @@ describe('ID-08’s Sync category on a phone', () => {
     // A host that cannot reach the service never offers it, whatever the draft says.
     syncSetupStore.set({ transport: 'account' })
     const serverOnly = section('sync', withServer())
-    expect(serverOnly.groups[0]?.description).toBe(SERVER_INTRO)
+    expect(serverOnly.groups.find((g) => g.id === 'sync-setup')?.description).toBe(SERVER_INTRO)
     const choices = row(serverOnly, 'sync-transport')
     if (choices.kind !== 'value') throw new Error('not a value row')
     expect(choices.value).toBe('folder')
@@ -9172,7 +9207,7 @@ describe('ID-08’s Sync category on a phone', () => {
   it('the Zenium account: while the new tab waits, its code stands with “Waiting for the sign-in to finish in the new tab…” over Cancel sign-in; leaving the account for another transport cancels it; a sign-in that did not finish says why in the page’s words', () => {
     invoke.mockClear()
     const waiting = section('sync', withAccount({ accountLink: LINK }))
-    expect(waiting.groups[0]?.rows.map((r) => r.id)).toEqual([
+    expect(waiting.groups.find((g) => g.id === 'sync-setup')?.rows.map((r) => r.id)).toEqual([
       'sync-transport',
       'sync-account-code',
       'sync-account-cancel',
@@ -9215,7 +9250,7 @@ describe('ID-08’s Sync category on a phone', () => {
   it('the Zenium account: approved, the setup names the account by its email with Sign out, and Turn on sync opens the passphrase form for the account', () => {
     invoke.mockClear()
     const model = section('sync', withAccount({ account: { email: EMAIL } }))
-    expect(model.groups[0]?.rows.map((r) => r.id)).toEqual([
+    expect(model.groups.find((g) => g.id === 'sync-setup')?.rows.map((r) => r.id)).toEqual([
       'sync-transport',
       'sync-account',
       'sync-account-sign-out',

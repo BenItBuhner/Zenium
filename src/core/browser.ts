@@ -45,6 +45,7 @@ import { BookmarkUndoStack, type BookmarkUndone } from './bookmarkUndo'
 import { DownloadService, isQuarantined } from './downloads'
 import { AUTOMATIC_DOWNLOADS_PERMISSION, DownloadLimiter } from './downloadLimiter'
 import { resolveDownloadSettings } from '../shared/downloads'
+import { sanitizeMotionScale } from '../shared/motionScale'
 import { PermissionService } from './permissions'
 import { PermissionPromptService } from './permissionPrompts'
 import { PrivacyService } from './privacy'
@@ -190,7 +191,14 @@ import { sanitizePhoneBar } from '../shared/phoneBar'
 import { sanitizeMenuOrder } from '../shared/menuOrder'
 import { sanitizeHomepage } from '../shared/homepage'
 import { effectiveStartup, sanitizeStartupSettings, type EffectiveStartup } from './startup'
-import { PRIVATE_THEME, captionColors, editedTheme, resolveTheme, rgbToHex } from '../shared/theme'
+import {
+  PRIVATE_THEME,
+  captionColors,
+  editedTheme,
+  resolveTheme,
+  rgbToHex,
+  themeForNewSpace
+} from '../shared/theme'
 import { newId } from '../shared/ids'
 import { sanitizeAppIcon } from '../shared/appIcon'
 import { sanitizeUpdateSettings } from '../shared/updates'
@@ -695,6 +703,7 @@ export class Browser {
       awayAgents: this.agents.away(),
       agentServer: this.agents.serverStatus(),
       agentSkills: this.agents.skillStatus(),
+      agentClients: this.agents.clientsStatus(),
       updates: this.updates.status(),
       passwords: this.passwords.status(),
       defaultBrowser: this.defaultBrowser.status(),
@@ -3154,7 +3163,23 @@ export class Browser {
     if (pageRef) {
       const page = this.pages.pages[pageRef.id]
       if (page.render === 'chrome') {
-        this.pages.open(pageRef.id, pageRef.section, win, tabId ?? null, { query: pageRef.query })
+        // Typed into an empty new tab: that tab only existed to be typed into, and the page has
+        // its own tab, so it goes rather than stay behind as a stray "New Tab" (Chrome navigates
+        // the new tab itself to chrome://settings; the end state is the same one tab).
+        const typedInto = tabId ? this.tabs.tab(tabId) : undefined
+        const spent =
+          typedInto !== undefined &&
+          !newTab &&
+          isEmptyTabUrl(typedInto.url) &&
+          !typedInto.canGoBack &&
+          !typedInto.pinned &&
+          !typedInto.essential &&
+          !typedInto.splitGroupId
+        const opened = this.pages.open(pageRef.id, pageRef.section, win, tabId ?? null, {
+          query: pageRef.query
+        })
+        if (spent && opened && opened !== typedInto.id && this.tabs.tab(typedInto.id))
+          this.tabs.closeTab(typedInto.id, true, win)
         return
       }
       if (tabId && !newTab && this.pages.routeNavigation(tabId, url)) return
@@ -3803,7 +3828,7 @@ export class Browser {
             ? containerId
             : DEFAULT_CONTAINER_ID
         )
-        space.theme = theme
+        space.theme = theme ?? themeForNewSpace(state.model.spaces.map((s) => s.theme))
         state.model.spaces.push(space)
         if (!win.localSpace) tabs.switchSpace(space.id, win)
         state.commit()
@@ -3949,6 +3974,10 @@ export class Browser {
         if (edge === 'toolbar') {
           // Main's cursor tracking alone reads it; nothing in the snapshot changes.
           win.compactToolbarRevealed = revealed
+          return
+        }
+        if (edge === 'caption') {
+          win.captionRevealed = revealed
           return
         }
         if (win.compactSidebarRevealed === revealed) return
@@ -4440,6 +4469,10 @@ export class Browser {
       'sync.now': () => this.sync.syncNow(),
       'sync.confirmMerge': ({ merge }) => this.sync.confirmMerge(merge),
       'sync.disconnect': ({ wipeRemote }) => this.sync.disconnect(wipeRemote),
+      'sync.linkCode': (_a, win) => this.sync.linkCode(win),
+      'sync.stopSharing': () => this.sync.stopSharing(),
+      'sync.link': ({ code, deviceName, scope }, win) =>
+        this.sync.link(code, deviceName, scope, win),
       'sync.testWebDav': (credentials) => this.sync.testWebDav(credentials),
       'sync.setWebDavPassword': ({ password }) => this.sync.setWebDavPassword(password),
       'sync.accountSignIn': (_a, win) => this.sync.startAccountLink(win),
@@ -4457,6 +4490,8 @@ export class Browser {
       'agent.installSkill': ({ targets }) => this.agents.installSkill(targets),
       'agent.uninstallSkill': ({ targets }) => this.agents.uninstallSkill(targets),
       'agent.refreshSkill': () => this.agents.refreshSkill(),
+      'agent.setup': () => this.agents.setupAgents(),
+      'agent.removeSetup': () => this.agents.removeAgentSetup(),
 
       'updates.check': () => this.updates.check({ manual: true }),
       'updates.download': () => this.updates.download(),
@@ -4839,6 +4874,7 @@ export class Browser {
     }
     s.sidebarWidth = Math.max(160, Math.min(520, s.sidebarWidth))
     s.splitEdgeZones = s.splitEdgeZones !== false
+    s.motionScale = sanitizeMotionScale(s.motionScale)
     s.useSystemAccent = s.useSystemAccent === true
     s.autoRevokeUnusedPermissions = s.autoRevokeUnusedPermissions !== false
     // On only by the switch (settings-29): Chrome 152's effective default is off, after

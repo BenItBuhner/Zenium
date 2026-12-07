@@ -15,6 +15,10 @@ import {
   type Banner
 } from '../ui'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+vi.mock('@shared/nudges', () => ({ UNPROMPTED_NUDGES: true }))
+
 vi.mock('../api', () => ({ cmd: vi.fn(), run: vi.fn(), onEvent: vi.fn(() => () => undefined) }))
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

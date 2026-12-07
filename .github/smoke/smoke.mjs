@@ -3374,49 +3374,42 @@ async function closeExtraWindows(s) {
 }
 
 /**
- * The next native menu `trigger` opens, with the item labelled `label` picked: the main-process
- * hook (`autoPickMenuItem`) closes the popup and runs the item's click, as a user's choice would,
- * since nobody is there to click on a native menu under Xvfb. Resolves with the menu's labels
- * and the pick; throws, with the labels the menu had, when no item bore the label.
+ * Open a context menu with `trigger` and pick its row labelled `label`, as a user does: every
+ * menu is the chrome's own panel (`MenuSheet`'s popover, `.zen-v2-menu`), so the row is found by
+ * its label – in the root panel, else in its submenus, each opened by a click – and clicked. Resolves with the label picked and every row label the menu read.
  */
 async function pickFromNextMenu(s, label, trigger) {
-  const before = await s.app.evaluate(() => globalThis.__smoke.menus.length)
-  await s.app.evaluate((_electron, l) => {
-    globalThis.__smoke.autoPickMenuItem = l
-  }, label)
-  try {
-    await trigger()
-    const entry = await waitFor(
-      () =>
-        s.app.evaluate((_electron, n) => {
-          const m = globalThis.__smoke.menus
-          if (m.length <= n) return null
-          const e = m[m.length - 1]
-          if (!e.picked && !e.pickError) return null
-          const labels = []
-          const walk = (items) => {
-            for (const i of items || []) {
-              if (i.label) labels.push(i.label)
-              if (i.submenu) walk(i.submenu)
-            }
-          }
-          walk(e.items)
-          return { picked: e.picked ?? null, pickError: e.pickError ?? null, labels }
-        }, before),
-      10000,
-      `a menu with "${label}" picked`
-    )
-    if (entry.pickError) {
-      throw new Error(`${entry.pickError}; the menu read: ${entry.labels.join(' | ')}`)
+  await trigger()
+  const panels = s.chrome.locator('.zen-v2-menu[role="menu"]')
+  const root = panels.first()
+  await root.waitFor({ state: 'visible', timeout: 10000 })
+  const textOf = async (row) => (await row.locator('span.truncate').innerText()).trim()
+  const labels = []
+  /** The row labelled `label` in the panel at `depth`, opening its submenus in turn (depth first). */
+  const find = async (depth) => {
+    const panel = panels.nth(depth)
+    await panel.waitFor({ state: 'visible', timeout: 5000 })
+    const rows = panel.locator('.zen-v2-menu-item')
+    const n = await rows.count()
+    for (let i = 0; i < n; i++) {
+      const text = await textOf(rows.nth(i))
+      labels.push(text)
+      if (text === label) return rows.nth(i)
     }
-    return entry
-  } finally {
-    await s.app
-      .evaluate(() => {
-        globalThis.__smoke.autoPickMenuItem = null
-      })
-      .catch(() => undefined)
+    for (let i = 0; i < n; i++) {
+      const row = rows.nth(i)
+      if ((await row.getAttribute('aria-haspopup')) !== 'menu' || (await row.isDisabled())) continue
+      await row.click({ timeout: 5000 })
+      const found = await find(depth + 1)
+      if (found) return found
+    }
+    return null
   }
+  const row = await find(0)
+  if (!row) throw new Error(`no menu item labelled ${label}; the menu read: ${labels.join(' | ')}`)
+  await row.click({ timeout: 5000 })
+  await root.waitFor({ state: 'hidden', timeout: 5000 })
+  return { picked: label, pickError: null, labels }
 }
 
 /** The sidebar row of the tab titled `title`. */
@@ -5049,8 +5042,8 @@ async function scenarioWalkthrough() {
     // A tab group's saved form (TAB-16's desktop half, tabs-15): a folder whose tabs were closed
     // as one keeps their pages and stays in the sidebar as a SAVED group – the folder's row with
     // "saved" in its description, its pages listed under the unfolded header – and its Open
-    // brings them back as its tabs. Driven the way a user does it, through the native menus the
-    // hook picks from: the second fixture tab's row menu puts the tab in a new folder (the group
+    // brings them back as its tabs. Driven the way a user does it, through the chrome's menus the
+    // step picks from: the second fixture tab's row menu puts the tab in a new folder (the group
     // editor bubble opens on the new folder and Escape closes it), the folder's own menu closes
     // the folder (the tab goes, the folder stays saved with the page), a press on the header
     // unfolds the kept page and a press on the page opens the folder again (the tab is back in
@@ -5232,36 +5225,21 @@ async function scenarioWalkthrough() {
       await s.reset()
       const tab = (await s.tabs()).find((t) => t.url.startsWith(page.url))
       if (!tab) throw new Error('the fixture tab is missing')
-      const menusBefore = await s.app.evaluate(() => globalThis.__smoke.menus.length)
-      await s.app.evaluate(() => {
-        globalThis.__smoke.autoCloseMenuMs = 1200
-      })
       await s.app.evaluate(({ webContents }, id) => {
         const wc = webContents.fromId(id)
         wc.focus()
         wc.sendInputEvent({ type: 'mouseDown', button: 'right', x: 200, y: 150, clickCount: 1 })
         wc.sendInputEvent({ type: 'mouseUp', button: 'right', x: 200, y: 150, clickCount: 1 })
       }, tab.id)
-      const menu = await waitFor(
-        () =>
-          s.app.evaluate((_electron, n) => {
-            const m = globalThis.__smoke.menus
-            return m.length > n ? { items: m[m.length - 1].items.length } : null
-          }, menusBefore),
-        10000,
-        'page context menu recorded'
-      )
+      // The page's menu is the chrome's own panel, drawn over a picture of the page.
+      const menu = s.chrome.locator('.zen-v2-menu[role="menu"]').first()
+      await menu.waitFor({ state: 'visible', timeout: 10000 })
+      const items = await menu.locator('.zen-v2-menu-item').count()
+      if (!items) throw new Error('the page context menu has no rows')
       await s.shot('09-context-menu')
-      await waitFor(
-        () => s.app.evaluate(() => globalThis.__smoke.menus.at(-1).closed),
-        8000,
-        'context menu closed by the hook'
-      )
-      await s.app.evaluate(() => {
-        globalThis.__smoke.autoCloseMenuMs = 0
-      })
       await s.press('Escape')
-      return { items: menu.items }
+      await menu.waitFor({ state: 'hidden', timeout: 8000 })
+      return { items }
     })
 
     await s.step('second-instance', async () => {
@@ -7490,6 +7468,14 @@ async function scenarioFeatures() {
       const active = await activeFeatureTab(s)
       if (!active || active.url !== article.url) {
         throw new Error(`the active tab is ${JSON.stringify(active)}, not the article`)
+      }
+      // In the sidebar layouts nothing stands across the top at rest on Windows and Linux: the
+      // bookmarks bar comes out with the window buttons only when the cursor touches the top
+      // edge (`CaptionReveal`). The toolbar layout keeps its row, and the bar under it, showing.
+      if (process.platform !== 'darwin') {
+        await s.chrome.evaluate(() =>
+          window.zen.invoke('settings.update', { toolbarLayout: 'multiple' })
+        )
       }
       const bar = s.chrome.locator(BOOKMARKS_BAR).first()
       await bar.waitFor({ state: 'visible', timeout: 5000 })

@@ -2,6 +2,7 @@ import type {
   AgentInfo,
   AwayAgentInfo,
   AgentServerStatus,
+  AgentClientsStatus,
   AgentSkillStatus,
   AutofillUIState,
   BlockedPopup,
@@ -67,6 +68,7 @@ import type {
 import type { TranslateUIState } from '../shared/translate'
 import type { ContentDefault } from '../shared/contentSettings'
 import type { InstalledWebApp } from '../shared/webApp'
+import { sanitizeMotionScale } from '../shared/motionScale'
 import type { ShareChooser } from '../shared/shareTarget'
 import {
   DEFAULT_CONTAINER_ID,
@@ -84,6 +86,7 @@ import {
   DEFAULT_CONTAINERS,
   DEFAULT_SETTINGS,
   emptyAgentServerStatus,
+  emptyAgentClientsStatus,
   emptyAgentSkillStatus,
   emptyAutofillUIState,
   emptyPasswordsStatus,
@@ -337,6 +340,7 @@ export interface StateExtras {
   awayAgents: AwayAgentInfo[]
   agentServer: AgentServerStatus
   agentSkills: AgentSkillStatus
+  agentClients: AgentClientsStatus
   updates: UpdateStatus
   passwords: PasswordsStatus
   defaultBrowser: DefaultBrowserStatus
@@ -533,12 +537,14 @@ export class BrowserState {
       account: null,
       accountLink: null,
       accountLinkFailure: null,
-      accountSignedOut: false
+      accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] }
     },
     agents: [],
     awayAgents: [],
     agentServer: emptyAgentServerStatus(),
     agentSkills: emptyAgentSkillStatus(this.version),
+    agentClients: emptyAgentClientsStatus(),
     updates: emptyUpdateStatus(this.version, {
       os: updateOsOf(this.platform),
       arch: 'universal',
@@ -874,6 +880,7 @@ export class BrowserState {
     this.settings.pageControls = sanitizePageControls(data.settings?.pageControls)
     // Off only when the profile says so: an older profile, or anything but a boolean, reads on.
     this.settings.splitEdgeZones = data.settings?.splitEdgeZones !== false
+    this.settings.motionScale = sanitizeMotionScale(data.settings?.motionScale)
     // Accessibility's "Swipe between pages using a touchpad" (Android; Chrome's
     // `settings.a11y.touchpad_overscroll_history_navigation`): the same read – on until the
     // profile says off, and anything but a boolean reads on.

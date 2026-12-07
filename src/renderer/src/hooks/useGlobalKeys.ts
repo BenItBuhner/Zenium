@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { UIState } from '@shared/types'
 import { run } from '@renderer/lib/api'
+import { leaveGlance } from '@renderer/lib/glanceMotion'
 import { closeExtensionPopup } from '@renderer/lib/extensions/popup'
 import { activeTab } from '@renderer/lib/selectors'
 import { setStripFocus } from '@renderer/lib/tabStrip'
@@ -44,7 +45,7 @@ export function useGlobalKeys(state: UIState): void {
       }
       if (state.glance) {
         e.preventDefault()
-        run('glance.close', undefined)
+        leaveGlance('close')
         return
       }
       if (ui.selectedTabIds.length) {

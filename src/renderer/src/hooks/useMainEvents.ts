@@ -10,6 +10,7 @@ import {
 } from '@renderer/lib/announce'
 import { installedMessage } from '@shared/webApp'
 import { onEvent, run } from '@renderer/lib/api'
+import { leaveGlance } from '@renderer/lib/glanceMotion'
 import { starredOnPhone } from '@renderer/lib/bookmarkEdit'
 import { bookmarkEditUndone, showBookmarkDeleted } from '@renderer/lib/bookmarkUndo'
 import { openCapture } from '@renderer/lib/captureOverlay'
@@ -126,6 +127,7 @@ export function useMainEvents(): void {
       // arm their own. The keyboard goes back when the main process reports the menu closed.
       trackKeyboardMenuSource(),
       onEvent('menu.keyboardReturn', () => returnKeyboardMenuFocus()),
+      onEvent('glance.leave', ({ outcome }) => leaveGlance(outcome)),
       onEvent('urlbar.toggle', ({ mode, text }) => {
         const ui = uiStore.get()
         if (ui.urlbar.open && ui.urlbar.mode === mode && text === undefined) {

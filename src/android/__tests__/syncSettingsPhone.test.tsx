@@ -86,6 +86,7 @@ function syncStatus(patch: Partial<SyncStatus> = {}): SyncStatus {
     accountLink: null,
     accountLinkFailure: null,
     accountSignedOut: false,
+    hub: { available: false, running: false, urls: [] },
     ...patch
   }
 }

@@ -7,6 +7,7 @@ import {
   LIGHT_INK,
   PRIVATE_THEME,
   THEME_PRESETS,
+  themeForNewSpace,
   blendResolvedThemes,
   captionColors,
   colorToWheel,
@@ -379,5 +380,25 @@ describe('withSystemAccent (settings-116: "Use system accent colour")', () => {
     expect(withSystemAccent(light, null, null)).toBe(light)
     expect(withSystemAccent(light, null, '')).toBe(light)
     expect(withSystemAccent(light, null, 'not-a-colour')).toBe(light)
+  })
+})
+
+describe('themeForNewSpace', () => {
+  it('gives a new space the first preset no other space wears', () => {
+    const purple = THEME_PRESETS[0].theme
+    const ocean = THEME_PRESETS[1].theme
+    expect(themeName(themeForNewSpace([purple]))).toBe('Ocean')
+    expect(themeName(themeForNewSpace([purple, ocean]))).toBe('Forest')
+  })
+
+  it('keeps a plain browser plain: every space on the base look makes no theme', () => {
+    expect(themeForNewSpace([null])).toBeNull()
+    expect(themeForNewSpace([])).toBeNull()
+  })
+
+  it('hands out a copy, so editing one space never repaints another', () => {
+    const a = themeForNewSpace([THEME_PRESETS[0].theme])!
+    a.colors[0].c[0] = 1
+    expect(THEME_PRESETS[1].theme.colors[0].c[0]).not.toBe(1)
   })
 })

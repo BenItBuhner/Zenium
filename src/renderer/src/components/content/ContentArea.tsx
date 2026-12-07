@@ -5,11 +5,12 @@ import type { Rect, SidePanelInfo, SplitGroup, UIState } from '@shared/types'
 import { BLANK_URL } from '@shared/url'
 import { cmd, run } from '@renderer/lib/api'
 import { devtoolsDockOf, devtoolsDockedInFrame } from '@renderer/lib/contentRadius'
+import { contentRadius } from '@renderer/lib/contentRadius'
 import { coverPrimed, hideFollowsCover } from '@renderer/lib/cover'
 import { fakeboxHoldsChrome, fakeboxMorphStore } from '@renderer/lib/fakeboxMorph'
+import { glanceMotionStore, glanceParentFrozen } from '@renderer/lib/glanceMotion'
 import { useViewport } from '@renderer/lib/formFactor'
 import { SPLIT_GAP, SPLIT_GAP_TOUCH, splitPaneRects } from '@renderer/lib/layout'
-import { MOTION_POP_MS } from '@renderer/lib/motion/tokens'
 import { bandSeatStore } from '@renderer/lib/pageBand'
 import { isPageTab } from '@renderer/lib/pages'
 import { isPdfViewerTab } from '@renderer/lib/pdfViewer'
@@ -22,7 +23,6 @@ import { useChord } from '@renderer/lib/shortcuts'
 import { useRecedeSurface } from '@renderer/hooks/useRecedeSurface'
 import { barStateOf } from '@renderer/lib/translate'
 import {
-  captureActiveTab,
   closeFindBar,
   closeZoom,
   menuAloneOverContent,
@@ -106,29 +106,19 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
       : toolboxDock === 'right'
         ? 'object-contain object-right-top'
         : 'object-contain object-left-top'
-  const glanceActive = ui.glanceActive
-  const glanceTabId = state.glance?.tabId ?? null
-  const glanceParentId = state.glance?.parentTabId ?? null
-
-  // Glance: freeze the parent behind a snapshot, animate the card in, then show the view.
-  useEffect(() => {
-    if (!glanceTabId) {
-      uiStore.set({ glanceActive: false, glanceReady: false })
-      return
-    }
-    let cancelled = false
-    void captureActiveTab(glanceParentId).then(() => {
-      if (cancelled) return
-      uiStore.set({ glanceActive: true })
-      // The card's pop (`zen-animate-pop`) and a two-frame margin, then the view shows.
-      setTimeout(() => {
-        if (!cancelled) uiStore.set({ glanceReady: true })
-      }, MOTION_POP_MS + 30)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [glanceTabId, glanceParentId])
+  // Glance's motion (`lib/glanceMotion.ts`): while the card is opening, open or being pictured
+  // on its way out, the parent page stands behind its picture in the frame's cover; a parent in
+  // a split keeps its panes' cover through the leave too, only the card travelling over them.
+  const glanceMotion = glanceMotionStore.use((s) => s.motion)
+  const glanceActive =
+    glanceParentFrozen(glanceMotion) ||
+    (glanceMotion.phase === 'leaving' && glanceMotion.scene.parentSplit)
+  const glanceParentId =
+    glanceMotion.phase === 'idle'
+      ? null
+      : glanceMotion.phase === 'framing'
+        ? glanceMotion.glance.parentTabId
+        : glanceMotion.scene.glance.parentTabId
 
   const { area, contentHidden } = useLayoutReporter(
     viewportRef,
@@ -136,7 +126,7 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
     sidePanelRef,
     state,
     ui,
-    glanceActive
+    glanceMotion
   )
   // The page-edge band's seat (motion spec §3.4, `lib/pageBand.ts`): the page's rect is the
   // viewport's less the band's seated height at its top – the reporter lays the views out under
@@ -212,6 +202,20 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
   // of it shows, and it is painted by the time a sheet asks for the page to go (`coverPrimed`,
   // lib/cover.ts) – the capture `prepareMenu` takes as the finger lands on the menu button.
   const primed = ui.snapshot !== null && coverPrimed(state.platform, ui.snapshotTabId, tab?.id)
+  // The split the pictured tab stands in, laid out in the picture's own box (the frame under
+  // the band's seat): its panes are drawn where their views were, with their headers.
+  const snapshotTab = ui.snapshotTabId ? state.tabs[ui.snapshotTabId] : undefined
+  const snapshotGroup = snapshotTab?.splitGroupId
+    ? (state.splitGroups[snapshotTab.splitGroupId] ?? null)
+    : null
+  const snapshotPanes =
+    snapshotGroup && local
+      ? splitPaneRects(
+          { x: 0, y: 0, width: local.width, height: local.height },
+          snapshotGroup,
+          coarse ? SPLIT_GAP_TOUCH : SPLIT_GAP
+        )
+      : null
   const showSnapshot =
     (contentHidden || glanceActive || primed) &&
     Boolean(tab) &&
@@ -380,15 +384,68 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
                         className={cn('absolute inset-0 h-full w-full', toolboxFit)}
                       />
                     ) : null}
-                    <CoverImage
-                      tabId={ui.snapshotTabId}
-                      src={ui.snapshot}
-                      // The page is swapped for this picture on every host: the view goes only
-                      // once the picture is painted (see lib/cover.ts, `hideFollowsCover`).
-                      cover={hideFollowsCover()}
-                      // Positioned, so it paints over the toolbox's picture before it in order.
-                      className={cn('relative h-full w-full', coverFit)}
-                    />
+                    {snapshotPanes
+                      ? // A split stands whole under a cover: every pane's picture in its own
+                        // box, where its view was, never the active pane's stretched over all.
+                        snapshotPanes.map((pane) => {
+                          const box = {
+                            left: pane.rect.x,
+                            top: pane.rect.y,
+                            width: pane.rect.width,
+                            height: pane.rect.height
+                          }
+                          if (pane.tabId === ui.snapshotTabId)
+                            return (
+                              <CoverImage
+                                key={pane.tabId}
+                                tabId={pane.tabId}
+                                src={ui.snapshot!}
+                                cover={hideFollowsCover()}
+                                className="absolute rounded-[var(--zen-radius-inner,6px)] object-cover object-left-top"
+                                style={box}
+                              />
+                            )
+                          const picture = ui.splitSnapshots[pane.tabId]
+                          return picture ? (
+                            <img
+                              key={pane.tabId}
+                              src={picture}
+                              alt=""
+                              decoding="sync"
+                              draggable={false}
+                              data-split-pane-cover={pane.tabId}
+                              className="absolute rounded-[var(--zen-radius-inner,6px)] object-cover object-left-top"
+                              style={box}
+                            />
+                          ) : null
+                        })
+                      : null}
+                    {snapshotPanes && snapshotGroup && local ? (
+                      // The panes' headers as they stood – still, under the cover.
+                      <div
+                        className="pointer-events-none absolute inset-0"
+                        inert
+                        data-split-cover-chrome
+                      >
+                        <SplitChrome
+                          state={state}
+                          group={snapshotGroup}
+                          area={{ x: 0, y: 0, width: local.width, height: local.height }}
+                          activeTabId={ui.snapshotTabId}
+                        />
+                      </div>
+                    ) : null}
+                    {snapshotPanes ? null : (
+                      <CoverImage
+                        tabId={ui.snapshotTabId}
+                        src={ui.snapshot}
+                        // The page is swapped for this picture on every host: the view goes only
+                        // once the picture is painted (see lib/cover.ts, `hideFollowsCover`).
+                        cover={hideFollowsCover()}
+                        // Positioned, so it paints over the toolbox's picture before it in order.
+                        className={cn('relative h-full w-full', coverFit)}
+                      />
+                    )}
                   </>
                 ) : null}
                 {/*
@@ -415,6 +472,8 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
                  */}
                 {!phone &&
                   !ui.capture &&
+                  // Glance draws its own dim, rising and lifting with the card.
+                  glanceMotion.phase === 'idle' &&
                   ui.frameDialogCover === 0 &&
                   !panelAloneOverContent(ui) &&
                   !extensionChromeAloneOverContent(ui) &&
@@ -463,13 +522,8 @@ export function ContentArea({ state, ui, hostsUrlbar = true }: Props): JSX.Eleme
                 edges={state.settings.splitEdgeZones}
               />
             )}
-            {glanceActive && state.glance && local && (
-              <GlanceFrame
-                state={state}
-                glance={state.glance}
-                area={local}
-                ready={ui.glanceReady}
-              />
+            {local && (
+              <GlanceFrame state={state} area={local} radius={contentRadius(state, formFactor)} />
             )}
             {ui.urlbar.open && local && !phone && hostsUrlbar && (
               <Urlbar

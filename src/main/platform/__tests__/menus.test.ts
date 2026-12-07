@@ -2,17 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MenuItemTemplate, MenuPopupOptions } from '../../../core/platform'
 
 /*
- * The host's menus (`platform/menus.ts`). The context menus are native: a `data:` or remote
- * picture becomes the item's 16 × 16 image. A favicon is square; a media session's artwork is
- * often wider than tall, and the hub's tile covers such a picture (`object-fit: cover`) – so the
- * host crops it to its centre square before the resize rather than squashing it. The "⋯" app
- * menu is not native (design language v2 §6 "Menus"): its template goes to the renderer as a
- * `menu.show` descriptor through `RendererMenuHost`, and a pick comes back by id. The macOS
- * menu bar is set from the same templates: at once, and again with the favicons its rows carry
- * once those the cache lacked are fetched (History › Recently Visited's, shortcuts-menus-157).
- * On Windows and Linux every native template's labels carry an Alt mnemonic (`&`), chosen in
- * `platform/menuMnemonics.ts` – the table has its own suite; here, that the marker reaches
- * Electron and that macOS gets none.
+ * The host's menus (`platform/menus.ts`). Every popup menu – the "⋯" app menu and the context
+ * menus alike – is drawn by the renderer: its template goes there as a `menu.show` descriptor
+ * through `RendererMenuHost`, and a pick comes back by id. A context menu opens at the pointer
+ * (read from the system, in the window's content coordinates) or hangs from the element the
+ * keyboard opened it on; its edit roles (Cut, Copy, Paste…) become clicks on the document that
+ * had the keyboard. The macOS menu bar is set natively from the same templates: at once, and
+ * again with the favicons its rows carry once those the cache lacked are fetched (History ›
+ * Recently Visited's, shortcuts-menus-157); a `data:` or remote picture becomes the item's
+ * 16 × 16 image, a wide artwork cropped to its centre square first.
  */
 
 interface FakeImage {
@@ -65,33 +63,63 @@ vi.mock('electron', () => ({
       ok: remote.has(url),
       arrayBuffer: async () => Buffer.from(url, 'utf8')
     })
-  }
+  },
+  screen: { getCursorScreenPoint: () => cursor },
+  webContents: { getFocusedWebContents: () => focused }
 }))
+
+/** Where the system says the pointer is (screen coordinates). */
+let cursor = { x: 0, y: 0 }
+/** The document that has the keyboard, as `webContents.getFocusedWebContents` reports it. */
+let focused: object | null = null
 
 const { ElectronMenus } = await import('../menus')
 
 /** The window's content size, the box a menu's position is kept inside. */
 const CONTENT = { width: 1600, height: 1000 }
+/** Where the window's content stands on the screen. */
+const ORIGIN = { x: 100, y: 50 }
+/** The chrome's own document. */
+const chromeContents = { name: 'chrome' }
 /** A live window, as the host's menus read it. */
-const host = (): { alive: boolean; win: object; contentSize: () => typeof CONTENT } => ({
+const host = (): {
+  alive: boolean
+  win: object
+  contentSize: () => typeof CONTENT
+} => ({
   alive: true,
-  win: {},
+  win: { webContents: chromeContents, getContentBounds: () => ({ ...ORIGIN, ...CONTENT }) },
   contentSize: () => CONTENT
 })
 
-/** A native (context) menu, as the host builds it for Electron. */
-async function popup(
+type Descriptor = import('@shared/types').MenuDescriptor
+
+/** A context menu, as the host sends it to the renderer to draw. */
+function contextMenu(
   items: MenuItemTemplate[],
   options: Partial<MenuPopupOptions> = {}
-): Promise<Electron.MenuItemConstructorOptions[]> {
+): { descriptor: Descriptor; menus: InstanceType<typeof ElectronMenus> } {
   const menus = new ElectronMenus()
-  const win = { host: host(), send: vi.fn() } as never
+  const send = vi.fn()
+  const win = { host: host(), send } as never
   menus.popup(items, { source: 'tab', win, ...options })
-  // A menu with uncached remote icons opens once they are fetched.
+  expect(built).toHaveLength(0)
+  expect(send).toHaveBeenCalledTimes(1)
+  const [event, descriptor] = send.mock.calls[0] as [string, Descriptor]
+  expect(event).toBe('menu.show')
+  return { descriptor, menus }
+}
+
+/** A menu bar's one menu, as the host builds it for Electron on macOS (the native menus left). */
+async function barMenu(items: MenuItemTemplate[]): Promise<Electron.MenuItemConstructorOptions[]> {
+  onPlatform('darwin')
+  const menus = new ElectronMenus()
+  menus.setApplicationMenu!([{ label: 'Menu', submenu: items }])
+  // The bar is set again once uncached remote icons are fetched.
   await new Promise((resolve) => setTimeout(resolve, 0))
   const last = built.at(-1)
   if (!last) throw new Error('no menu was built')
-  return last
+  return last[0].submenu as Electron.MenuItemConstructorOptions[]
 }
 
 const icon = (item: Electron.MenuItemConstructorOptions): FakeImage =>
@@ -108,6 +136,8 @@ beforeEach(() => {
   popped.length = 0
   decoded.clear()
   remote.clear()
+  cursor = { x: 0, y: 0 }
+  focused = null
   onPlatform('linux')
 })
 
@@ -171,63 +201,28 @@ describe('the app menu is the renderer’s', () => {
     expect(send).toHaveBeenCalledWith('menu.show', expect.objectContaining({ source: 'app' }))
   })
 
-  it('a context menu stays native, its label carrying the row’s Alt mnemonic', async () => {
-    const items = await popup([{ label: 'Reload', accelerator: 'Ctrl+R', hint: 'Ctrl+R' }])
-    expect(items).toEqual([
-      {
-        label: '&Reload',
-        enabled: undefined,
-        type: 'normal',
-        accelerator: 'Ctrl+R',
-        registerAccelerator: false
-      }
-    ])
+  it('a context menu is the renderer’s too: the same panel, never a native one', () => {
+    const { descriptor } = contextMenu([{ label: 'Reload', accelerator: 'Ctrl+R', hint: 'Ctrl+R' }])
+    expect(descriptor.source).toBe('tab')
+    // No Alt marker: the renderer's menus take their letters from the label itself.
+    expect(descriptor.items.map((i) => [i.label, i.hint ?? null])).toEqual([['Reload', 'Ctrl+R']])
   })
 
-  it('an extension button’s context menu is a context menu: native at the button, not the "⋯" panel', () => {
-    const menus = new ElectronMenus()
-    const send = vi.fn()
-    const win = { host: host(), send } as never
-    menus.popup([{ label: 'Options', click: vi.fn() }], { source: 'extension', win, x: 300, y: 44 })
-    expect(send).not.toHaveBeenCalled()
-    expect(built).toHaveLength(1)
-    expect(built[0][0]).toMatchObject({ label: '&Options' })
+  it('an extension button’s context menu opens at the button, in the same panel', () => {
+    const { descriptor } = contextMenu([{ label: 'Options', click: vi.fn() }], {
+      source: 'extension',
+      x: 300,
+      y: 44
+    })
+    expect(descriptor).toMatchObject({ source: 'extension', x: 300, y: 44 })
   })
 })
 
-describe('Alt mnemonics on the way to Electron (context-menus-118)', () => {
-  const template: MenuItemTemplate[] = [
-    { label: 'Back' },
-    { label: 'Forward' },
-    { type: 'separator' },
-    { label: 'Tom & Jerry', submenu: [{ label: 'Cut' }, { label: 'Copy' }] }
-  ]
+describe('the macOS menu bar’s labels (context-menus-118)', () => {
   const labels = (items: Electron.MenuItemConstructorOptions[]): (string | undefined)[] =>
     items.map((item) => item.label)
 
-  it('Windows and Linux: one marked letter per row at every level, a literal & doubled', async () => {
-    for (const os of ['linux', 'win32'] as const) {
-      onPlatform(os)
-      const items = await popup(template)
-      expect(labels(items)).toEqual(['&Back', '&Forward', undefined, '&Tom && Jerry'])
-      expect(labels(items[3].submenu as Electron.MenuItemConstructorOptions[])).toEqual([
-        'Cu&t',
-        '&Copy'
-      ])
-    }
-  })
-
-  it('macOS: no marker – Electron’s Cocoa menus drop a lone & and read && as & – but the & is still doubled', async () => {
-    onPlatform('darwin')
-    const items = await popup(template)
-    expect(labels(items)).toEqual(['Back', 'Forward', undefined, 'Tom && Jerry'])
-    expect(labels(items[3].submenu as Electron.MenuItemConstructorOptions[])).toEqual([
-      'Cut',
-      'Copy'
-    ])
-  })
-
-  it('the macOS menu bar is escaped the same way and marked no more than the popups', () => {
+  it('macOS: no marker – Cocoa menus drop a lone & and read && as & – but the & is doubled', () => {
     onPlatform('darwin')
     const menus = new ElectronMenus()
     menus.setApplicationMenu!([
@@ -242,38 +237,38 @@ describe('Alt mnemonics on the way to Electron (context-menus-118)', () => {
   })
 })
 
-describe('native menu icons', () => {
+describe('native menu icons (the macOS menu bar)', () => {
   it('resizes a square favicon to 16 without cropping', async () => {
     decoded.set('data:image/png;base64,SQUARE', image(32, 32))
-    const [item] = await popup([{ label: 'Site', icon: 'data:image/png;base64,SQUARE' }])
+    const [item] = await barMenu([{ label: 'Site', icon: 'data:image/png;base64,SQUARE' }])
     expect(icon(item).ops).toEqual(['resize 16×16'])
     expect(icon(item).size).toEqual({ width: 16, height: 16 })
   })
 
   it('crops a wide picture (a 16:9 artwork) to its centre square before the resize, as the hub’s tile covers it', async () => {
     decoded.set('data:image/jpeg;base64,WIDE', image(1200, 630))
-    const [item] = await popup([{ label: 'Now Playing…', icon: 'data:image/jpeg;base64,WIDE' }])
+    const [item] = await barMenu([{ label: 'Now Playing…', icon: 'data:image/jpeg;base64,WIDE' }])
     expect(icon(item).ops).toEqual(['crop 285,0 630×630', 'resize 16×16'])
   })
 
   it('crops a tall picture the same way', async () => {
     decoded.set('data:image/png;base64,TALL', image(300, 500))
-    const [item] = await popup([{ label: 'Now Playing…', icon: 'data:image/png;base64,TALL' }])
+    const [item] = await barMenu([{ label: 'Now Playing…', icon: 'data:image/png;base64,TALL' }])
     expect(icon(item).ops).toEqual(['crop 0,100 300×300', 'resize 16×16'])
   })
 
   it('treats a remote artwork the same, fetched before the menu opens', async () => {
     remote.set('https://music.example.com/cover.jpg', image(640, 360))
-    const [item] = await popup([
+    const [item] = await barMenu([
       { label: 'Now Playing…', icon: 'https://music.example.com/cover.jpg' }
     ])
     expect(icon(item).ops).toEqual(['crop 140,0 360×360', 'resize 16×16'])
   })
 
   it('leaves an item without a decodable picture icon-less', async () => {
-    const [item] = await popup([{ label: 'Now Playing…', icon: 'data:image/png;base64,BROKEN' }])
+    const [item] = await barMenu([{ label: 'Now Playing…', icon: 'data:image/png;base64,BROKEN' }])
     expect(item.icon).toBeUndefined()
-    const [plain] = await popup([{ label: 'Now Playing…', icon: null }])
+    const [plain] = await barMenu([{ label: 'Now Playing…', icon: null }])
     expect(plain.icon).toBeUndefined()
   })
 })
@@ -383,65 +378,102 @@ describe('the macOS menu bar’s favicons (History › Recently Visited, shortcu
   })
 })
 
-describe('where a native menu opens (shortcuts-menus-167, §9.23)', () => {
+describe('where a context menu opens (shortcuts-menus-167, §9.23)', () => {
   const items = [{ label: 'Reload', click: vi.fn() }]
 
-  it('a pointer’s menu opens at the pointer: no position, Electron reads the cursor', async () => {
-    await popup(items)
-    expect(popped).toHaveLength(1)
-    expect(popped[0]).not.toHaveProperty('x')
-    expect(popped[0]).not.toHaveProperty('y')
-    expect(popped[0]).not.toHaveProperty('sourceType')
+  it('a pointer’s menu opens at the pointer, in the window’s content coordinates', () => {
+    cursor = { x: 100 + 640, y: 50 + 300 }
+    const { descriptor } = contextMenu(items)
+    expect(descriptor).toMatchObject({ x: 640, y: 300 })
   })
 
-  it('a menu anchored to a point opens there, in the window’s DIP', async () => {
-    await popup(items, { x: 300.4, y: 44 })
-    expect(popped[0]).toMatchObject({ x: 300, y: 44 })
+  it('a pointer outside the window leaves the place to the renderer’s last point', () => {
+    cursor = { x: 10, y: 10 }
+    const { descriptor } = contextMenu(items)
+    expect(descriptor.x).toBeNull()
+    expect(descriptor.y).toBeNull()
   })
 
-  it('a keyboard menu hangs from the focused element’s bottom-left corner and says it is the keyboard’s, so Chromium selects the first item', async () => {
-    await popup(items, {
+  it('a menu anchored to a point opens there', () => {
+    const { descriptor } = contextMenu(items, { x: 300.4, y: 44 })
+    expect(descriptor).toMatchObject({ x: 300, y: 44 })
+  })
+
+  it('a keyboard menu hangs from the focused element’s bottom-left corner and says it is the keyboard’s', () => {
+    const { descriptor } = contextMenu(items, {
       x: 112,
       y: 54,
       keyboard: true,
       rect: { x: 12, y: 40, width: 200, height: 28 }
     })
-    expect(popped[0]).toMatchObject({ x: 12, y: 68, sourceType: 'keyboard' })
+    expect(descriptor).toMatchObject({ x: 12, y: 68, keyboard: true })
   })
 
-  it('an element out of the window anchors the menu at the window’s edge', async () => {
-    await popup(items, { keyboard: true, rect: { x: 12, y: -60, width: 200, height: 28 } })
-    expect(popped[0]).toMatchObject({ x: 12, y: 0, sourceType: 'keyboard' })
-  })
-
-  it('a keyboard menu, closing, tells the chrome to return the keyboard to the element it hung from (§9.23); a pointer’s menu says nothing', async () => {
-    const menus = new ElectronMenus()
-    const win = { host: host(), send: vi.fn() }
-    menus.popup(items, {
-      source: 'tab',
-      win: win as never,
+  it('an element out of the window anchors the menu at the window’s edge', () => {
+    const { descriptor } = contextMenu(items, {
       keyboard: true,
-      rect: { x: 12, y: 40, width: 200, height: 28 }
+      rect: { x: 12, y: -60, width: 200, height: 28 }
     })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(popped[0].callback).toBeTypeOf('function')
-    // Nothing is said while the menu stands – only Electron's close callback speaks.
-    expect(win.send).not.toHaveBeenCalled()
-    popped[0].callback?.()
-    expect(win.send).toHaveBeenCalledTimes(1)
-    expect(win.send).toHaveBeenCalledWith('menu.keyboardReturn', undefined)
-
-    menus.popup(items, { source: 'tab', win: win as never, x: 300, y: 44 })
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(popped[1]).not.toHaveProperty('callback')
-    expect(popped[1]).not.toHaveProperty('sourceType')
+    expect(descriptor).toMatchObject({ x: 12, y: 0 })
   })
 
   it('a menu asked for while the window is gone never opens', () => {
     const menus = new ElectronMenus()
-    const win = { host: { ...host(), alive: false }, send: vi.fn() } as never
+    const send = vi.fn()
+    const win = { host: { ...host(), alive: false }, send } as never
     menus.popup(items, { source: 'tab', win, x: 10, y: 10 })
     expect(built).toHaveLength(0)
-    expect(popped).toHaveLength(0)
+    expect(send).not.toHaveBeenCalled()
+  })
+})
+
+describe('edit commands in a context menu', () => {
+  const editable = (): { calls: string[]; contents: Record<string, unknown> } => {
+    const calls: string[] = []
+    const contents: Record<string, unknown> = { isDestroyed: () => false }
+    for (const name of ['undo', 'redo', 'cut', 'copy', 'paste', 'pasteAndMatchStyle', 'delete'])
+      contents[name] = () => calls.push(name)
+    contents.selectAll = () => calls.push('selectAll')
+    return { calls, contents }
+  }
+
+  it('runs on the page that had the keyboard, with the usual chord shown, the page taking it back', () => {
+    const page = editable()
+    focused = page.contents
+    const { descriptor, menus } = contextMenu(
+      [
+        { label: 'Cut', role: 'cut' },
+        { label: 'Paste', role: 'paste', enabled: false },
+        { label: 'Paste as Plain Text', role: 'pasteAndMatchStyle' }
+      ],
+      { source: 'page' }
+    )
+    expect(descriptor.items.map((i) => [i.label, i.hint ?? null, i.enabled])).toEqual([
+      ['Cut', 'Ctrl+X', true],
+      ['Paste', 'Ctrl+V', false],
+      ['Paste as Plain Text', 'Ctrl+Shift+V', true]
+    ])
+    expect(descriptor.items.some((i) => i.keepsKeyboard)).toBe(false)
+    menus.activate(descriptor.id, descriptor.items[0].id)
+    expect(page.calls).toEqual(['cut'])
+  })
+
+  it('on the address bar keeps the keyboard in the chrome, so the field gets it back', () => {
+    const chrome = editable()
+    Object.assign(chromeContents, chrome.contents)
+    focused = chromeContents
+    const { descriptor, menus } = contextMenu([{ label: 'Paste', role: 'paste' }], {
+      source: 'urlbar'
+    })
+    expect(descriptor.items[0]).toMatchObject({ keepsKeyboard: true })
+    menus.activate(descriptor.id, descriptor.items[0].id)
+    expect(chrome.calls).toEqual(['paste'])
+  })
+
+  it('reads ⌘ chords on macOS', () => {
+    onPlatform('darwin')
+    focused = editable().contents
+    const { descriptor } = contextMenu([{ label: 'Copy', role: 'copy' }], { source: 'page' })
+    expect(descriptor.items[0].hint).toBe('⌘C')
   })
 })

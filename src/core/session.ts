@@ -9,6 +9,7 @@ import type {
   NavigationSnapshot,
   NavigationSnapshotEntry,
   Rect,
+  Space,
   Tab,
   WindowKind
 } from '../shared/types'
@@ -17,7 +18,14 @@ import { displayUrl } from '../shared/url'
 import { newId } from '../shared/ids'
 import type { Browser } from './browser'
 import type { ZenWindow } from './window'
-import { createTabRecord, folderOpened, getSpace, insertTabIntoSpace } from './model'
+import {
+  addTabToSplit,
+  createSplitGroup,
+  createTabRecord,
+  folderOpened,
+  getSpace,
+  insertTabIntoSpace
+} from './model'
 import { closedTabIds } from './navigationState'
 
 /** Entries remembered (a window with all its tabs counts as one). */
@@ -39,9 +47,11 @@ export function closedTabEntry(
   tab: Tab,
   placement: ClosedTabPlacement,
   navigation: NavigationSnapshot | null,
-  closedAt: number
+  closedAt: number,
+  split?: ClosedTabEntry['split']
 ): ClosedTabEntry {
   return {
+    ...(split && split.tabIds.length >= 2 ? { split } : {}),
     kind: 'tab',
     id: newId('closed'),
     closedAt,
@@ -107,6 +117,16 @@ export function summarizeClosed(entry: ClosedEntry): ClosedEntrySummary {
   }
 }
 
+/** A stored entry's split, kept only when well formed. */
+function sanitizeClosedSplit(raw: unknown): Pick<ClosedTabEntry, 'split'> {
+  if (!raw || typeof raw !== 'object') return {}
+  const { tabIds, layout } = raw as { tabIds?: unknown; layout?: unknown }
+  if (!Array.isArray(tabIds) || !tabIds.every((id) => typeof id === 'string')) return {}
+  if (tabIds.length < 2) return {}
+  if (layout !== 'vertical' && layout !== 'horizontal' && layout !== 'grid') return {}
+  return { split: { tabIds: [...tabIds], layout } }
+}
+
 /** Keep only well-formed entries of a stored list (a corrupt document must not take the UI down). */
 export function sanitizeClosedEntries(raw: unknown): ClosedEntry[] {
   if (!Array.isArray(raw)) return []
@@ -133,7 +153,8 @@ export function sanitizeClosedEntries(raw: unknown): ClosedEntry[] {
         folderId: t.folderId ?? null,
         index: typeof t.index === 'number' ? t.index : 0,
         windowId: t.windowId ?? null,
-        navigation: sanitizeSnapshot(t.navigation)
+        navigation: sanitizeSnapshot(t.navigation),
+        ...sanitizeClosedSplit(t.split)
       })
     } else if (e.kind === 'window') {
       const w = e as Partial<ClosedWindowEntry>
@@ -470,12 +491,54 @@ export class SessionService {
       folderOpened(m, tab.folderId, Date.now())
     }
     tab.bookmarked = this.browser.bookmarks.has(tab.url)
+    if (closed.split && !tab.essential) this.rejoinSplit(tab, closed.tab.id, closed.split, space)
     if (closed.navigation && closed.navigation.entries.length > 1)
       tabs.setPendingNavigation(tab.id, this.withHostState(closed.tab.id, closed.navigation))
     // The closed tab's id now names another live tab, or a private one: its document follows them.
     if (tab.id !== closed.tab.id || tab.containerId === PRIVATE_CONTAINER_ID)
       this.browser.state.navigationState.touch(closed.tab.id)
     return tab
+  }
+
+  /**
+   * A reopened tab goes back into the split it was closed from (Ctrl+Shift+T on a split pane
+   * brings the split back, not a lone tab): beside the panes still open in the same space, in
+   * its old place among them. The panes that stayed are a split of their own when two or more
+   * did – the tab joins it – or a lone tab once the close dissolved the split – the two make it
+   * again, in the old layout. A pane that has since gone into another split, or to another
+   * space, is left where the user put it.
+   */
+  private rejoinSplit(
+    tab: Tab,
+    closedId: string,
+    split: NonNullable<ClosedTabEntry['split']>,
+    space: Space
+  ): void {
+    const m = this.browser.state.model
+    const old = split.tabIds
+    const partners = old.filter((id) => {
+      const t = id !== closedId ? m.tabs[id] : undefined
+      if (!t || t.spaceId !== space.id || t.windowId !== tab.windowId) return false
+      if (!t.splitGroupId) return true
+      // Still in what is left of the old split (only its own panes in it).
+      const group = m.splitGroups[t.splitGroupId]
+      return group !== undefined && group.tabIds.every((g) => old.includes(g))
+    })
+    if (partners.length === 0) return
+    const at = old.indexOf(closedId)
+    const groupId = partners.map((id) => m.tabs[id].splitGroupId).find((g) => g) ?? null
+    if (groupId) {
+      const group = m.splitGroups[groupId]
+      // Its old place: after the panes that stood before it and are still in the split.
+      const before = old.slice(0, Math.max(0, at)).filter((id) => group.tabIds.includes(id))
+      const index = before.length ? group.tabIds.indexOf(before[before.length - 1]) + 1 : 0
+      addTabToSplit(m, groupId, tab.id, index)
+      return
+    }
+    const loose = partners.filter((id) => !m.tabs[id].splitGroupId)
+    const order = old.map((id) => (id === closedId ? tab.id : id))
+    const ids = order.filter((id) => id === tab.id || loose.includes(id))
+    createSplitGroup(m, space.id, ids, split.layout)
   }
 
   /**

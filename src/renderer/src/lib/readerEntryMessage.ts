@@ -1,3 +1,4 @@
+import { UNPROMPTED_NUDGES } from '@shared/nudges'
 import { useEffect, useRef } from 'react'
 import { BookOpenText } from 'lucide-react'
 import type { Tab } from '@shared/types'
@@ -64,7 +65,9 @@ function documentOf(url: string): string {
 export function useReaderEntryMessage(tab: Tab | null, enabled: boolean): void {
   const tabId = tab?.id ?? null
   const document = tab ? documentOf(tab.url) : null
-  const site = enabled ? (readerOfferFor(tab, readerMutes)?.site ?? null) : null
+  // No reader view offer pops up: the pill's Reader chip is the way in.
+  const site =
+    UNPROMPTED_NUDGES && enabled ? (readerOfferFor(tab, readerMutes)?.site ?? null) : null
   const standing = useRef<Standing | null>(null)
   useEffect(() => {
     // An offer still up as the deps change was left unanswered: the page was left (another

@@ -1550,7 +1550,49 @@ export interface SyncStatus {
    * waits for the user to sign in again (`sync.accountSignIn`) – the account's `authRefused`.
    */
   accountSignedOut: boolean
+  /**
+   * This computer as the home sync point for linked devices (`main/sync/hub.ts`): `available`
+   * where the host can serve one (the desktop), `running` while it does, and the addresses a
+   * device on the same network reaches it at.
+   */
+  hub: SyncHubStatus
 }
+
+export interface SyncHubStatus {
+  available: boolean
+  running: boolean
+  urls: string[]
+}
+
+/**
+ * `sync.linkCode`'s answer: the code to show (as a QR code and as text) and how it reaches this
+ * device's data, or why there is none – the Zenium account cannot be shared by code
+ * (`account`), this host cannot serve a link (`unavailable`), the automatic setup or the local
+ * sync point did not start (`failed`).
+ */
+export type SyncLinkCodeResult =
+  | { ok: true; code: string; via: 'hub' | 'webdav'; urls: string[] }
+  | { ok: false; reason: 'account' | 'unavailable' | 'failed' }
+
+/**
+ * Why `sync.link` did not join: the text is no link code (`not-a-code`), one from a newer
+ * Zenium (`newer-version`) or damaged (`damaged`); none of its addresses answered
+ * (`unreachable`: another network, Zenium closed there, a firewall); the device answered but
+ * refused the code (`refused`: the code was replaced); the data did not open with the code's key
+ * (`wrong-key`); the secret store could not keep the access (`secrets`); this host cannot join
+ * by code (`unavailable`).
+ */
+export type SyncLinkProblem =
+  | 'not-a-code'
+  | 'newer-version'
+  | 'damaged'
+  | 'unreachable'
+  | 'refused'
+  | 'wrong-key'
+  | 'secrets'
+  | 'unavailable'
+
+export type SyncLinkResult = { ok: true; name: string } | { ok: false; problem: SyncLinkProblem }
 
 /**
  * How a device reaches the shared folder: a folder of the host's (`folder`), a WebDAV server
@@ -1591,6 +1633,11 @@ export interface WebDavSyncSettings {
   url: string
   username: string
   folder: string
+  /**
+   * Joined with a link code from another device's own sync point (`sync.link`): that device's
+   * name, for the status ("Linked to …"). Absent for a server the user set up.
+   */
+  linkedTo?: string
 }
 
 /** The settings with the app password, as the setup and a test connection carry them once. */
@@ -3483,6 +3530,13 @@ export interface Settings {
    * targets. Absent in profiles from before it existed (read as true).
    */
   splitEdgeZones: boolean
+  /**
+   * How long the chrome's animations run, as a multiple of their designed length: 1 is the
+   * default, 0 turns them off (everything moves instantly), 2 runs them at half speed. Settings ›
+   * Look and feel's "Animation speed" slider writes one of `MOTION_SCALE_STEPS`. The system's
+   * reduce-motion preference is honoured on top of it. Absent in older profiles (read as 1).
+   */
+  motionScale: number
   pinnedCloseBehavior: PinnedCloseBehavior
   pinnedResetOnStartup: boolean
   thirdPartyOnPinned: ThirdPartyPinnedBehavior
@@ -4205,6 +4259,29 @@ export interface AgentSkillStatus {
    * The last operation's first failure – a target's (the same sentence as its `note`) or the
    * whole operation's (its record could not be saved) – as the status line shows it.
    */
+  error: string | null
+}
+
+/** One coding agent's settings file and whether Zenium's MCP server is in it (`Platform.agentClients`). */
+export interface AgentClientState {
+  /** `claude`, `codex`, `cursor`, `vscode`, `opencode`, … (`main/agent/mcpClients.ts`). */
+  id: string
+  /** The agent's name as the row's label ("Claude Code"). */
+  label: string
+  /** The settings file as the row shows it (`~/.codex/config.toml`). */
+  file: string
+  /** The agent's own folder exists on this machine. */
+  detected: boolean
+  /** Zenium's `zenium` server entry is in the file. */
+  installed: boolean
+  /** A failure (`Could not …`) or a caution about this agent's entry; null when all is well. */
+  note: string | null
+}
+
+/** Zenium's MCP server across the coding agents' settings files. */
+export interface AgentClientsStatus {
+  clients: AgentClientState[]
+  /** The last operation's first failure, as the status line shows it. */
   error: string | null
 }
 
@@ -5307,6 +5384,8 @@ export interface UIState {
   agentServer: AgentServerStatus
   /** The `zenium-browser` Agent Skill's install state per harness (`capabilities.agentSkills`). */
   agentSkills: AgentSkillStatus
+  /** Zenium's MCP server in each coding agent's settings (`capabilities.agentSkills` hosts). */
+  agentClients: AgentClientsStatus
   /** Automatic updates: what the browser knows about the latest release and how far it got. */
   updates: UpdateStatus
   /** The password vault: lock state, protection, counts and the last checkup (never secrets). */
@@ -6228,7 +6307,10 @@ export interface Commands {
 
   'compact.toggle': { args: void; result: void }
   /** The chrome's word on a hidden piece it shows or put away (the sidebar unless `edge` says). */
-  'compact.setRevealed': { args: { revealed: boolean; edge?: 'sidebar' | 'toolbar' }; result: void }
+  'compact.setRevealed': {
+    args: { revealed: boolean; edge?: 'sidebar' | 'toolbar' | 'caption' }
+    result: void
+  }
   'compact.toggleSidebarPersistent': { args: void; result: void }
   'compact.setOptions': {
     args: Partial<Pick<CompactModeSettings, 'hideSidebar' | 'hideToolbar'>>
@@ -7402,6 +7484,19 @@ export interface Commands {
    * forgets it here, and sync turns off (this device keeps what it has).
    */
   'sync.accountSignOut': { args: void; result: void }
+  /**
+   * The code another device scans or pastes to join this device's sync (Firefox's "Connect
+   * another device"): sync is turned on first in a folder of this computer's when it is off, and
+   * this computer's sync point starts on the local network when the data is in a folder.
+   */
+  'sync.linkCode': { args: void; result: SyncLinkCodeResult }
+  /** Stop serving the sync folder to the local network; linked devices wait until it is on again. */
+  'sync.stopSharing': { args: void; result: void }
+  /** Join the sync of the device whose link code this is; no passphrase is asked. */
+  'sync.link': {
+    args: { code: string; deviceName: string; scope: SyncScope }
+    result: SyncLinkResult
+  }
   'sync.setScope': { args: Partial<SyncScope>; result: void }
   'sync.setDeviceName': { args: { name: string }; result: void }
   /**
@@ -7446,6 +7541,14 @@ export interface Commands {
   'agent.uninstallSkill': { args: { targets?: string[] }; result: void }
   /** Detect the harnesses again and re-read the installed copies. */
   'agent.refreshSkill': { args: void; result: void }
+  /**
+   * Set up every coding agent found on this computer in one go: the MCP server on, Zenium's
+   * server added to each agent's settings file, the skill in the shared skills folder (and
+   * Claude Code's and VS Code's own, which do not read the shared one).
+   */
+  'agent.setup': { args: void; result: void }
+  /** Undo `agent.setup`: Zenium's entries and skill copies out again, what was there before back. */
+  'agent.removeSetup': { args: void; result: void }
 
   /** Look for a newer release now (Settings → Updates → "Check now"). */
   'updates.check': { args: void; result: void }
@@ -7830,6 +7933,12 @@ export type UndoableTabClose =
 
 export interface Events {
   state: UIState
+  /**
+   * A way out of the glance the core heard (Escape or Ctrl+W inside the glance page, the Expand
+   * shortcut): the chrome pictures the glance page where it stands and runs the matching
+   * `glance.*` command, so the card animates out of it (`lib/glanceMotion.ts`).
+   */
+  'glance.leave': { outcome: 'close' | 'expand' | 'split' }
   'urlbar.toggle': { mode: UrlbarOpenMode; text?: string }
   'urlbar.close': void
   /**
@@ -8031,7 +8140,7 @@ export interface Events {
    * The cursor reached (or left) the edge of a hidden piece of chrome: the sidebar's side in
    * compact mode, the top edge for the toolbar; both while the window is fullscreen.
    */
-  'compact.reveal': { revealed: boolean; edge: 'sidebar' | 'toolbar' }
+  'compact.reveal': { revealed: boolean; edge: 'sidebar' | 'toolbar' | 'caption' }
   'theme.open': { spaceId: string }
   'space.new': void
   'tab.startRename': { tabId: string }
@@ -8323,6 +8432,12 @@ export interface ClosedTabEntry {
   index: number
   windowId: string | null
   navigation: NavigationSnapshot | null
+  /**
+   * The split view the tab stood in when it was closed: every pane's tab id in order (the
+   * closed tab's own among them) and the layout. Reopening the tab puts it back beside the
+   * panes still open, as the split was. Absent for a tab that was not in a split.
+   */
+  split?: { tabIds: string[]; layout: SplitLayout }
 }
 
 /**

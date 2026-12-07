@@ -40,6 +40,16 @@ describe('escapeIntent: Chrome staged Escape', () => {
       'close-popup'
     )
   })
+
+  it("closes the bar at once over a page whose address the user has not touched (Zen's floating bar)", () => {
+    expect(
+      escapeIntent({ keywordMode: false, popupOpen: true, atRestText: true, unedited: true })
+    ).toBe('close-bar')
+    // Once edited the staging is Chrome's again.
+    expect(
+      escapeIntent({ keywordMode: false, popupOpen: true, atRestText: false, unedited: false })
+    ).toBe('close-popup')
+  })
 })
 
 describe('arrowStep: Down and Up wrap through the rows and the typed text', () => {

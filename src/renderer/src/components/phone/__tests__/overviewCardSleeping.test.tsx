@@ -111,3 +111,20 @@ describe('a sleeping tab in the overview', () => {
     }
   })
 })
+
+describe('a pinned tab in the overview', () => {
+  it('shows the pin by the title and says so to a screen reader, as the desktop sidebar sets it apart', () => {
+    const markup = card(tab({ pinned: true }))
+    expect(markup).toContain('data-pinned=""')
+    expect(markup).toContain('aria-label="The story, tab 2 of 3, pinned"')
+  })
+
+  it('puts the pin before the moon in the name of a pinned page that sleeps', () => {
+    const markup = card(tab({ pinned: true, discarded: true }))
+    expect(markup).toContain('aria-label="The story, tab 2 of 3, pinned, sleeping"')
+  })
+
+  it('draws no pin on an unpinned card', () => {
+    expect(card(tab())).not.toContain('data-pinned')
+  })
+})

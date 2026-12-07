@@ -83,6 +83,8 @@ const hostGlobal = (): HostGlobal => (window as unknown as { __zenHost: HostGlob
 const previewAsset = (name: string): string => `${location.origin}/preview-assets/webapp/${name}`
 /** The dev server's relay for `net.fetch` (`previewFetch` in vite.android.config.ts). */
 const PREVIEW_FETCH_ROUTE = '/__zen/fetch'
+/** Where sync's WebDAV requests go out through the dev server (`previewSyncFetch`). */
+const PREVIEW_SYNC_FETCH_ROUTE = '/__zen/sync-fetch'
 
 /**
  * Raised on `window` by a `urlbar=` preview state's `clip=<text>`: the stand-in clipboard takes
@@ -672,7 +674,17 @@ export function createPreviewBridge(): NativeBridge {
   let qrTorch = false
   const qr = {
     start: (): QrStartOutcome => {
-      const script = previewQrScript(qrScript)
+      // `window.__zenPreviewQrText`: the stand-in camera reads that text (a demo's link code).
+      const text = (window as { __zenPreviewQrText?: string }).__zenPreviewQrText
+      const script = text
+        ? {
+            outcome: 'scanning' as const,
+            events: [
+              ...previewQrScript('scanning').events,
+              [1600, { kind: 'decoded', text }] as [number, QrEvent]
+            ]
+          }
+        : previewQrScript(qrScript)
       if (script.outcome !== 'scanning') return script.outcome
       const run = ++qrRun
       qrTorch = false
@@ -1416,6 +1428,24 @@ export function createPreviewBridge(): NativeBridge {
         return { ok: false, text: '' }
       }
     },
+    // Sync's WebDAV requests (`syncFetch.ts`; OkHttp on a device) out through the dev server
+    // (`previewSyncFetch` in vite.android.config.ts): any method, any server, as Kotlin sends them.
+    'sync.fetch': async ({ url, method, headers, body }) => {
+      const res = await fetch(PREVIEW_SYNC_FETCH_ROUTE, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url, method, headers, body })
+      })
+      if (!res.ok) throw new Error('fetch-network: the dev server could not reach it')
+      return res.json()
+    },
+    'sync.fetchAbort': () => undefined,
+    // The Keystore's stand-in: the WebDAV app password (or a link code's token) in localStorage.
+    'secrets.get': ({ key }) => localStorage.getItem(`${STORAGE_PREFIX}secret:${String(key)}`),
+    'secrets.set': ({ key, value }) =>
+      void localStorage.setItem(`${STORAGE_PREFIX}secret:${String(key)}`, String(value)),
+    'secrets.delete': ({ key }) =>
+      void localStorage.removeItem(`${STORAGE_PREFIX}secret:${String(key)}`),
     ...createPreviewDownloads(host, DOWNLOADS_DIR),
     // Take Screenshot's gallery flow (SH-07, SH-08): the flash, the card's picture, the long capture.
     ...createPreviewScreenshots((tabId) => views.get(tabId), snapshotFrame),

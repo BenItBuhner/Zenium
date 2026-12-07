@@ -1,3 +1,4 @@
+import { UNPROMPTED_NUDGES } from '@shared/nudges'
 import { useEffect, useRef, useState } from 'react'
 import type { PhoneBarPosition, UIState } from '@shared/types'
 import { onBarScrollStart, touchExplorationOn } from '@renderer/lib/barHide'
@@ -81,14 +82,16 @@ export function useTabSwitcherHint(state: UIState, edge: PhoneBarPosition, calm:
   useEffect(() => {
     if (hintBubbleStore.get().bubble || cardsUp || barHidden) return
     const settings = { onboardingDone, iph: { tabSwitcher: { availableAt, shown } } }
-    const due = tabSwitcherHintDue({
-      settings,
-      now: Date.now(),
-      armed,
-      calm,
-      pageLoaded: !loading,
-      privateTab
-    })
+    const due =
+      UNPROMPTED_NUDGES &&
+      tabSwitcherHintDue({
+        settings,
+        now: Date.now(),
+        armed,
+        calm,
+        pageLoaded: !loading,
+        privateTab
+      })
     if (!due) return
     const anchor = document.querySelector<HTMLElement>(TAB_SWITCHER_ANCHOR)
     if (!anchor) return

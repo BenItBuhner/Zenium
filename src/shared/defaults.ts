@@ -1,5 +1,6 @@
 import type {
   AgentServerStatus,
+  AgentClientsStatus,
   AgentSkillStatus,
   AgentSettings,
   AutofillSettings,
@@ -59,6 +60,11 @@ export function emptyAgentServerStatus(): AgentServerStatus {
 /** No harness looked for yet (and a host without an installer, for good). */
 export function emptyAgentSkillStatus(version = ''): AgentSkillStatus {
   return { version, targets: [], error: null }
+}
+
+/** No coding agent looked for yet (and a host without an installer, for good). */
+export function emptyAgentClientsStatus(): AgentClientsStatus {
+  return { clients: [], error: null }
 }
 
 /**
@@ -278,6 +284,7 @@ export const DEFAULT_SETTINGS: Settings = {
   glanceEnabled: true,
   glanceTrigger: 'alt',
   splitEdgeZones: true,
+  motionScale: 1,
   pinnedCloseBehavior: 'reset-unload-switch',
   pinnedResetOnStartup: false,
   thirdPartyOnPinned: 'new-tab',

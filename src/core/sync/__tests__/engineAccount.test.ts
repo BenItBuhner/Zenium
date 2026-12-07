@@ -210,7 +210,8 @@ describe('the engine through the Zenium account', () => {
       accountAvailable: true,
       account: null,
       accountLink: null,
-      accountSignedOut: false
+      accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] }
     })
 
     // The passphrase step comes after the sign-in, never before.
@@ -367,6 +368,7 @@ describe('the engine through the Zenium account', () => {
     await vi.waitFor(() =>
       expect(a.engine.status()).toMatchObject({
         accountSignedOut: false,
+        hub: { available: false, running: false, urls: [] },
         lastError: null,
         enabled: true
       })
@@ -399,6 +401,7 @@ describe('the engine through the Zenium account', () => {
       lastError: accountErrorMessage('quota'),
       lastErrorKind: 'quota',
       accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] },
       enabled: true
     })
     server.limits.maxBytes = 1 << 30
@@ -422,7 +425,8 @@ describe('the engine through the Zenium account', () => {
     expect(a.engine.status()).toMatchObject({
       enabled: false,
       account: null,
-      accountSignedOut: false
+      accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] }
     })
     await vi.waitFor(() => expect(session.revoked).toBe(true))
     await vi.waitFor(() => expect(a.secrets.values.size).toBe(0))

@@ -285,8 +285,11 @@ function perform(
       else run('tab.activate', { tabId: id, keepFocus: true })
       return
     case 'fold':
-      if (kind === 'header') run('space.togglePinnedCollapsed', { spaceId: id })
-      else run('folder.update', { folderId: id, patch: { collapsed: !intent.expanded } })
+      if (kind === 'header') {
+        // A space with no pinned tabs has a header that only names it: nothing to fold.
+        if (entries[at].el.hasAttribute('data-space-header-empty')) return
+        run('space.togglePinnedCollapsed', { spaceId: id })
+      } else run('folder.update', { folderId: id, patch: { collapsed: !intent.expanded } })
       return
     case 'close': {
       // A pinned or essential tab closed under Zen's pinned-close behaviour stays in the strip

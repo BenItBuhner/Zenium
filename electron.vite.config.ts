@@ -55,7 +55,10 @@ export default defineConfig({
       __ZENIUM_APPLE_TEAM_ID__: JSON.stringify(process.env.APPLE_TEAM_ID ?? ''),
       // The Zenium account deployment sync talks to (`core/sync/accountEndpoints.ts`): `dev` for
       // the development one, anything else production.
-      __ZENIUM_ACCOUNTS_ENV__: JSON.stringify(process.env.ZENIUM_ACCOUNTS_ENV ?? 'prod')
+      __ZENIUM_ACCOUNTS_ENV__: JSON.stringify(process.env.ZENIUM_ACCOUNTS_ENV ?? 'prod'),
+      // Whether Settings › Sync offers the Zenium account (`accountsEnabled`): off until the
+      // account service is deployed; `ZENIUM_ACCOUNTS=on` builds it in.
+      __ZENIUM_ACCOUNTS__: JSON.stringify(process.env.ZENIUM_ACCOUNTS ?? 'off')
     }
   },
   preload: {

@@ -1,5 +1,4 @@
 // @vitest-environment happy-dom
-import { isValidElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { HostCapabilities, Settings, Tab, UIState } from '@shared/types'
 import type { RowGroup } from '../model'
@@ -299,7 +298,8 @@ function desktopState(): UIState {
       account: null,
       accountLink: null,
       accountLinkFailure: null,
-      accountSignedOut: false
+      accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] }
     },
     agents: [],
     awayAgents: [],
@@ -310,11 +310,20 @@ function desktopState(): UIState {
       token: 'secret-token',
       error: null
     },
-    // The Agent skill group: two harnesses found on this computer, the skill in one of them, so
-    // the status row, a switch per harness and the install-everywhere action all build.
+    // The Coding agents group: Claude Code set up, Cursor found but not yet, Codex not on this
+    // computer (no row); the skill in the shared folder and Claude Code's.
     agentSkills: {
       ...emptyAgentSkillStatus('0.3.77-test'),
       targets: [
+        {
+          id: 'agents',
+          label: 'Shared skills folder',
+          dir: '~/.agents/skills/zenium-browser',
+          detected: true,
+          installed: true,
+          installedVersion: '0.3.77-test',
+          note: null
+        },
         {
           id: 'claude',
           label: 'Claude Code',
@@ -323,26 +332,37 @@ function desktopState(): UIState {
           installed: true,
           installedVersion: '0.3.77-test',
           note: null
+        }
+      ]
+    },
+    agentClients: {
+      clients: [
+        {
+          id: 'claude',
+          label: 'Claude Code',
+          file: '~/.claude.json',
+          detected: true,
+          installed: true,
+          note: null
         },
         {
           id: 'cursor',
           label: 'Cursor',
-          dir: '~/.cursor/skills/zenium-browser',
+          file: '~/.cursor/mcp.json',
           detected: true,
           installed: false,
-          installedVersion: null,
           note: null
         },
         {
           id: 'codex',
           label: 'Codex',
-          dir: '~/.codex/skills/zenium-browser',
+          file: '~/.codex/config.toml',
           detected: false,
           installed: false,
-          installedVersion: null,
           note: null
         }
-      ]
+      ],
+      error: null
     },
     updates: emptyUpdateStatus('0.3.77-test', { os: 'linux', arch: 'x64', kind: 'appimage' }),
     passwords: emptyPasswordsStatus(),
@@ -676,14 +696,14 @@ const INVENTORY: Record<string, readonly string[]> = {
     'Show the agent’s cursor',
     'Ask before a new agent connects',
     'Allow agents to run JavaScript in pages',
-    // The Agent skill group (desktop hosts): the status row, a switch per notable coding agent
-    // (the fixture lists three; Codex is not on this computer but still has a pre-install row)
-    // and the install-everywhere action.
-    'zenium-browser skill',
+    // The Coding agents group (desktop hosts): the status row, a row per agent found (Codex is
+    // not on this computer, so it has none), the skill's row, Set up again and Remove.
+    'Status',
     'Claude Code',
     'Cursor',
-    'Codex',
-    'Install for every agent found'
+    'zenium-browser skill',
+    'Set up again',
+    'Remove from every agent'
   ],
   passwords: ['Manage passwords', 'Offer to save passwords', 'Ask again before showing or copying'],
   // #259's Import (ID-23): the pane's two dialog rows; the last import's one row comes and goes.
@@ -922,24 +942,22 @@ describe('the desktop Settings tab carries every row of the overlay panes it rep
 })
 
 /*
- * The AI Agents › Agent skill group (S2 of the MCP program): the `zenium-browser` Agent Skill's
- * install state per coding agent, as `agentSkills` reports it – a status line, a switch per
- * notable agent (detected or not, so a user can pre-install) and one action for all of them
- * (the #460 gate: no "Kept current" row, its sentence rides the install row; Remove everywhere
- * asks nothing and wears no danger ink; the status row's error state trails its glyph). Desktop
- * hosts only: a phone has no agent to install into.
+ * The AI Agents › Coding agents group: one button that connects every coding agent found – the
+ * MCP server in each agent's settings file (`agentClients`) and the skill in the shared folder
+ * (`agentSkills`). Desktop hosts only: a phone has no agent to set up.
  */
-describe('the AI Agents › Agent skill group', () => {
+describe('the AI Agents › Coding agents group', () => {
   const section = availableSections(PAGE, ELECTRON, 'desktop', 'linux').find(
     (s) => s.id === 'agents'
   )!
   const build = (
-    agentSkills: UIState['agentSkills'],
+    agentClients: UIState['agentClients'],
+    agentSkills: UIState['agentSkills'] = emptyAgentSkillStatus('0.3.77-test'),
     capabilities: HostCapabilities = ELECTRON
   ): ReturnType<typeof buildSection> => {
     const state = desktopState()
     return buildSection(section, {
-      state: { ...state, capabilities, agentSkills },
+      state: { ...state, capabilities, agentSkills, agentClients },
       tab: SETTINGS_TAB,
       pointer: true,
       formFactor: 'desktop',
@@ -953,374 +971,73 @@ describe('the AI Agents › Agent skill group', () => {
       dictionary: idleDictionaryWords()
     })
   }
-  const target = (
+  const client = (
     id: string,
     label: string,
     detected: boolean,
-    installed: boolean
-  ): UIState['agentSkills']['targets'][number] => ({
+    installed: boolean,
+    note: string | null = null
+  ): UIState['agentClients']['clients'][number] => ({
     id,
     label,
-    dir: `~/.${id}/skills/zenium-browser`,
+    file: `~/.${id}/mcp.json`,
     detected,
     installed,
-    installedVersion: installed ? '0.3.77-test' : null,
-    note: null
+    note
   })
-  const skill = (model: ReturnType<typeof buildSection>): RowGroup | undefined =>
-    model.groups.find((g) => g.id === 'skill')
+  const group = (model: ReturnType<typeof buildSection>): RowGroup =>
+    model.groups.find((g) => g.id === 'coding-agents')!
 
-  it('sits right after Connect an agent, on hosts with coding agents to install into', () => {
-    const status = { ...emptyAgentSkillStatus('0.3.77-test'), targets: [] }
-    const model = build(status)
-    const ids = model.groups.map((g) => g.id)
-    expect(ids.indexOf('skill')).toBe(ids.indexOf('connect') + 1)
-    // Two lines at 664 (§10.5): the etiquette in a sentence, the folder in another – no product
-    // list in the group copy; the rows name the notable agents, detected or not.
-    expect(skill(model)?.description).toBe(
-      'A skill file that teaches coding agents to drive this browser beside you: their own tab group, nothing touched that is not theirs. Zenium keeps a copy in each agent’s skills folder.'
-    )
+  it('comes first in AI Agents, and only on hosts with coding agents', () => {
+    const model = build({ clients: [], error: null })
+    expect(model.groups[0].id).toBe('coding-agents')
+    expect(group(model).heading).toBe('Coding agents')
     expect(
-      build(status, { ...ELECTRON, agentSkills: false }).groups.map((g) => g.id)
-    ).not.toContain('skill')
+      build({ clients: [], error: null }, undefined, {
+        ...ELECTRON,
+        agentSkills: false
+      }).groups.map((g) => g.id)
+    ).not.toContain('coding-agents')
   })
 
-  it('offers a switch per notable agent, including ones not found yet, and one install for all of them while any is missing', () => {
-    invoke.mockClear()
-    const group = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        targets: [
-          target('claude', 'Claude Code', true, false),
-          target('cursor', 'Cursor', true, false),
-          target('codex', 'Codex', false, false)
-        ]
-      })
-    )!
-    expect(group.heading).toBe('Agent skill')
-    // No "Kept current" row: its sentence rides the install row's description.
-    expect(group.rows.map((r) => r.id)).toEqual([
-      'skill-status',
-      'skill:claude',
-      'skill:cursor',
-      'skill:codex',
-      'skill-all'
-    ])
-    const status = group.rows[0]
-    expect(status.kind === 'info' && status.description).toBe('Not installed')
-    expect(status.tone).toBeUndefined()
-    expect(status.kind === 'info' && status.trailing).toBeUndefined()
-    const cursor = findRow([group], 'skill:cursor')!
-    expect(cursor.kind).toBe('switch')
-    if (cursor.kind === 'switch') {
-      expect(cursor.checked).toBe(false)
-      expect(cursor.description).toBe('~/.cursor/skills/zenium-browser')
-      // The directory is a path: one line shortened from its start (§9.2's exception, #677).
-      expect(cursor.address).toBe(true)
-      cursor.onChange(true)
-      expect(invoke).toHaveBeenLastCalledWith('agent.installSkill', { targets: ['cursor'] })
-      cursor.onChange(false)
-      expect(invoke).toHaveBeenLastCalledWith('agent.uninstallSkill', { targets: ['cursor'] })
-    }
-    const codex = findRow([group], 'skill:codex')!
-    expect(codex.kind === 'switch' && codex.checked).toBe(false)
-    const all = findRow([group], 'skill-all')!
-    expect(all.kind === 'action' && all.label).toBe('Install for every agent found')
-    if (all.kind === 'action') {
-      expect(all.description).toBe(
-        'Writes the skill into each folder above and keeps it current when Zenium updates.'
-      )
-      expect(all.button).toBe('Install')
-      expect(all.confirm).toBeUndefined()
-      all.onPress?.()
-      expect(invoke).toHaveBeenLastCalledWith('agent.installSkill', {
-        targets: ['claude', 'cursor', 'codex']
-      })
-    }
+  it('says when no agent is on this computer and still offers the one button', () => {
+    const g = group(build({ clients: [client('codex', 'Codex', false, false)], error: null }))
+    expect(findRow([g], 'agents-status')?.description).toBe(
+      'No coding agents found on this computer'
+    )
+    expect(g.rows.map((r) => r.id)).toEqual(['agents-status', 'agents-skill', 'agents-setup'])
+    expect(findRow([g], 'agents-setup')?.label).toBe('Set up every agent')
   })
 
-  it('counts the installs and turns the action into Remove everywhere, unasked and unmarked, once all are in', () => {
-    invoke.mockClear()
-    const partial = skill(
+  it('lists the agents found, counts the ones set up, and offers Remove once anything is in', () => {
+    const g = group(
       build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        targets: [
-          target('claude', 'Claude Code', true, true),
-          target('cursor', 'Cursor', true, false),
-          target('codex', 'Codex', true, false)
-        ]
+        clients: [
+          client('claude', 'Claude Code', true, true),
+          client('cursor', 'Cursor', true, false),
+          client('codex', 'Codex', false, false)
+        ],
+        error: null
       })
-    )!
-    const partialStatus = partial.rows[0]
-    expect(partialStatus.kind === 'info' && partialStatus.description).toBe(
-      'Installed for 1 of 3 agents found · version 0.3.77-test'
     )
-    expect(findRow([partial], 'skill-all')?.label).toBe('Install for every agent found')
-
-    const full = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        targets: [
-          target('claude', 'Claude Code', true, true),
-          target('cursor', 'Cursor', true, true)
-        ]
-      })
-    )!
-    const fullStatus = full.rows[0]
-    expect(fullStatus.kind === 'info' && fullStatus.description).toBe(
-      'Installed for 2 of 2 agents found · version 0.3.77-test'
+    expect(findRow([g], 'agents-status')?.description).toBe('Set up for 1 of 2 agents found')
+    expect(findRow([g], 'agent-client:claude')?.description).toBe('~/.claude/mcp.json')
+    expect(findRow([g], 'agent-client:cursor')?.description).toBe(
+      'Not set up yet · ~/.cursor/mcp.json'
     )
-    // §10.5 as amended on #450: the files are Zenium's copies, an edited one is spared, Install
-    // brings them back – no confirm, no danger ink, no ellipsis; it runs at once.
-    const remove = findRow([full], 'skill-all')!
-    expect(remove.kind === 'action' && remove.label).toBe('Remove everywhere')
-    if (remove.kind === 'action') {
-      expect(remove.description).toBe(
-        'Takes Zenium’s copy out of each folder above; a copy you edited stays.'
-      )
-      expect(remove.button).toBe('Remove')
-      expect(remove.destructive).toBeUndefined()
-      expect(remove.confirm).toBeUndefined()
-      remove.onPress?.()
-      expect(invoke).toHaveBeenLastCalledWith('agent.uninstallSkill', {
-        targets: ['claude', 'cursor']
-      })
-    }
+    expect(findRow([g], 'agent-client:codex')).toBeNull()
+    expect(findRow([g], 'agents-setup')?.label).toBe('Set up again')
+    expect(findRow([g], 'agents-remove')?.label).toBe('Remove from every agent')
   })
 
-  it('lists every notable agent even when none of them are on this computer', () => {
-    const group = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        targets: [
-          target('claude', 'Claude Code', false, false),
-          target('cursor', 'Cursor', false, false),
-          target('codex', 'Codex', false, false),
-          {
-            ...target('opencode', 'OpenCode', false, false),
-            dir: '~/.config/opencode/skills/zenium-browser'
-          },
-          target('gemini', 'Gemini CLI', false, false),
-          {
-            ...target('copilot', 'GitHub Copilot', false, false),
-            dir: '~/.copilot/skills/zenium-browser'
-          },
-          {
-            ...target('agents', 'Shared skills folder', false, false),
-            dir: '~/.agents/skills/zenium-browser'
-          }
-        ]
-      })
-    )!
-    expect(group.rows.map((r) => r.id)).toEqual([
-      'skill-status',
-      'skill:claude',
-      'skill:cursor',
-      'skill:codex',
-      'skill:opencode',
-      'skill:gemini',
-      'skill:copilot',
-      'skill:agents',
-      'skill-all'
-    ])
-    expect(group.rows[0].kind === 'info' && group.rows[0].description).toBe(
-      'No coding agent found on this computer'
+  it('shows a failure on its agent’s row and on the status line', () => {
+    const note = 'Could not add: ~/.cursor/mcp.json is not valid JSON, so Zenium left it alone'
+    const g = group(
+      build({ clients: [client('cursor', 'Cursor', true, false, note)], error: note })
     )
-    expect(findRow([group], 'skill:opencode')?.label).toBe('OpenCode')
-    expect(findRow([group], 'skill:gemini')?.label).toBe('Gemini CLI')
-    expect(findRow([group], 'skill:copilot')?.label).toBe('GitHub Copilot')
-    expect(findRow([group], 'skill:agents')?.label).toBe('Shared skills folder')
-    expect(findRow([group], 'skill:opencode')?.description).toBe(
-      '~/.config/opencode/skills/zenium-browser'
-    )
-  })
-
-  it('lists a notable agent that is not on this computer so it can be pre-installed', () => {
-    invoke.mockClear()
-    const group = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        targets: [target('codex', 'Codex', false, false)]
-      })
-    )!
-    expect(group.rows.map((r) => r.id)).toEqual(['skill-status', 'skill:codex', 'skill-all'])
-    const status = group.rows[0]
-    expect(status.kind === 'info' && status.description).toBe(
-      'No coding agent found on this computer'
-    )
-    const all = findRow([group], 'skill-all')!
-    if (all.kind === 'action') {
-      expect(all.button).toBe('Install')
-      all.onPress?.()
-      expect(invoke).toHaveBeenLastCalledWith('agent.installSkill', { targets: ['codex'] })
-    }
-  })
-
-  it('says when no coding agent is on this computer and offers to look again', () => {
-    invoke.mockClear()
-    const group = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        targets: []
-      })
-    )!
-    expect(group.rows.map((r) => r.id)).toEqual(['skill-status', 'skill-all'])
-    const status = group.rows[0]
-    expect(status.kind === 'info' && status.description).toBe(
-      'No coding agent found on this computer'
-    )
-    const again = findRow([group], 'skill-all')!
-    if (again.kind === 'action') {
-      expect(again.button).toBe('Check again')
-      again.onPress?.()
-      expect(invoke).toHaveBeenLastCalledWith('agent.refreshSkill', undefined)
-    }
-  })
-
-  it('shows the installer’s error with its trailing glyph, and an agent’s note in place of the path', () => {
-    const group = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        error: 'Could not install: EACCES',
-        targets: [
-          {
-            ...target('claude', 'Claude Code', true, false),
-            note: 'A copy Zenium did not install is there; installing replaces it'
-          },
-          {
-            ...target('cursor', 'Cursor', true, true),
-            note: 'Left in place: SKILL.md – it was edited since Zenium installed it'
-          }
-        ]
-      })
-    )!
-    const status = group.rows[0]
-    if (status.kind !== 'info') throw new Error('not an info row')
-    expect(status.description).toBe('Could not install: EACCES')
-    // §10.4 / §9.33: a status row trails its 16 glyph with the line that reports the status,
-    // both in the danger ink through the row's one tone – the glyph carries no ink class.
+    const status = findRow([g], 'agents-status')!
+    expect(status.description).toBe(note)
     expect(status.tone).toBe('danger')
-    expect(status.leading).toBeUndefined()
-    if (!isValidElement<{ className?: string }>(status.trailing)) throw new Error('no glyph')
-    expect(status.trailing.props.className).toBe('zen-settings-trailing-glyph')
-    // The installer's cautions warn and do not fail: the warn ink, on both of its sentences.
-    const claude = findRow([group], 'skill:claude')!
-    expect(claude.kind === 'switch' && claude.description).toBe(
-      'A copy Zenium did not install is there; installing replaces it'
-    )
-    expect(claude.tone).toBe('warn')
-    const cursor = findRow([group], 'skill:cursor')!
-    expect(cursor.description).toBe(
-      'Left in place: SKILL.md – it was edited since Zenium installed it'
-    )
-    expect(cursor.tone).toBe('warn')
-  })
-
-  it('keeps the count on the status line, in the danger tone, when one agent’s install failed and the others are in: only that row says why, in the danger ink', () => {
-    const sentence =
-      'Could not install: something else is in the way at ~/.codex/skills/zenium-browser'
-    const group = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        error: sentence,
-        targets: [
-          target('claude', 'Claude Code', true, true),
-          target('cursor', 'Cursor', true, true),
-          { ...target('codex', 'Codex', true, false), note: sentence }
-        ]
-      })
-    )!
-    const status = group.rows[0]
-    if (status.kind !== 'info') throw new Error('not an info row')
-    // The sentence once, on the row it is about (the lead's tidy from the #460 r3 read): the
-    // status line keeps its count and reports the failure through the danger tone and the
-    // §10.4 glyph alone.
-    expect(status.description).toBe('Installed for 2 of 3 agents found · version 0.3.77-test')
-    expect(status.tone).toBe('danger')
-    if (!isValidElement<{ className?: string }>(status.trailing)) throw new Error('no glyph')
-    expect(status.trailing.props.className).toBe('zen-settings-trailing-glyph')
-    // One failure, one ink (the lead's #468 delta read): the row's sentence is a failure, so it
-    // wears the danger ink the status row wears for it (a switch row has no glyph slot; the
-    // glyph is the status row's).
-    const codex = findRow([group], 'skill:codex')!
-    expect(codex.kind === 'switch' && codex.checked).toBe(false)
-    expect(codex.description).toBe(sentence)
-    expect(codex.tone).toBe('danger')
-    for (const id of ['skill:claude', 'skill:cursor']) {
-      const row = findRow([group], id)!
-      expect(row.kind === 'switch' && row.checked).toBe(true)
-      expect(row.description).toBe(`~/.${id.slice('skill:'.length)}/skills/zenium-browser`)
-      expect(row.tone).toBeUndefined()
-    }
-    // Not every agent has it, so the bulk action still installs.
-    expect(findRow([group], 'skill-all')?.label).toBe('Install for every agent found')
-    for (const text of [status.description, codex.description])
-      for (const leak of ['.tmp', '/home/', '/tmp/', 'EACCES:']) expect(text).not.toContain(leak)
-
-    // With no agent in, the count would say "Not installed" and hide the failure: the status
-    // line carries the row's sentence then, glyph and tone as before.
-    const none = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        error: sentence,
-        targets: [
-          target('claude', 'Claude Code', true, false),
-          { ...target('codex', 'Codex', true, false), note: sentence }
-        ]
-      })
-    )!
-    const noneStatus = none.rows[0]
-    if (noneStatus.kind !== 'info') throw new Error('not an info row')
-    expect(noneStatus.description).toBe(sentence)
-    expect(noneStatus.tone).toBe('danger')
-    expect(isValidElement(noneStatus.trailing)).toBe(true)
-    expect(findRow([none], 'skill:codex')?.description).toBe(sentence)
-    expect(findRow([none], 'skill:codex')?.tone).toBe('danger')
-
-    // A failure of the operation as a whole (the record could not be saved) is no row's: the
-    // status line says it, whatever is installed.
-    const whole =
-      'Could not install: Zenium could not save its record in its profile folder (no permission to write); the copies were removed again.'
-    const recorded = skill(
-      build({
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        error: whole,
-        targets: [
-          target('claude', 'Claude Code', true, true),
-          target('codex', 'Codex', true, false)
-        ]
-      })
-    )!
-    const recordedStatus = recorded.rows[0]
-    if (recordedStatus.kind !== 'info') throw new Error('not an info row')
-    expect(recordedStatus.description).toBe(whole)
-    expect(recordedStatus.tone).toBe('danger')
-    expect(isValidElement(recordedStatus.trailing)).toBe(true)
-  })
-
-  it('names no harness in what it shows', () => {
-    const states: UIState['agentSkills'][] = [
-      { ...emptyAgentSkillStatus('0.3.77-test'), targets: [] },
-      {
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        targets: [
-          target('claude', 'Claude Code', true, false),
-          target('cursor', 'Cursor', true, true)
-        ]
-      },
-      {
-        ...emptyAgentSkillStatus('0.3.77-test'),
-        targets: [target('claude', 'Claude Code', true, true)]
-      }
-    ]
-    for (const state of states) {
-      const group = skill(build(state))!
-      const shown = [
-        group.heading,
-        group.description,
-        ...group.rows.flatMap((r) => [r.label, r.description])
-      ]
-      for (const text of shown) expect(text ?? '').not.toMatch(/harness/i)
-    }
+    expect(findRow([g], 'agent-client:cursor')?.tone).toBe('danger')
   })
 })
