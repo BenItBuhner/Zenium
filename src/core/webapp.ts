@@ -1,3 +1,4 @@
+import { UNPROMPTED_NUDGES } from '../shared/nudges'
 import type { Rect, Tab, WebAppBanner, WebAppInstallPrompt } from '../shared/types'
 import { resolveTheme, rgbToHex } from '../shared/theme'
 import {
@@ -495,7 +496,8 @@ export class WebAppService {
     this.engagement[info.id] = record
     this.trimEngagement()
     this.save()
-    if (!shouldPrompt(record, now)) return
+    // No install offer comes up on its own: the pill's Install chip and the menu stay.
+    if (!UNPROMPTED_NUDGES || !shouldPrompt(record, now)) return
     // Every surface is offered: the phone draws the banner as its card, the desktop as the
     // pill's "Install <app>?" popover (#754). A window whose chrome draws neither gives no word
     // inside the grace, and the cooldown is not spent on it (`bannerUndrawn`, seed #42).

@@ -4,6 +4,15 @@ import { DefaultBrowserService, PROMPT_SURFACES } from '../defaultBrowser'
 import { DEFAULT_PROMO_STATE, PROMO_FIRST_SESSION } from '../../shared/defaultBrowser'
 import type { AppLinkState, DefaultBrowserPromoState, Platform } from '../../shared/types'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+const nudges = vi.hoisted(() => ({ on: true }))
+vi.mock('../../shared/nudges', () => ({
+  get UNPROMPTED_NUDGES(): boolean {
+    return nudges.on
+  }
+}))
+
 interface Fake {
   browser: Browser
   settings: { onboardingDone: boolean; defaultBrowserPromo: DefaultBrowserPromoState }
@@ -142,6 +151,24 @@ describe('DefaultBrowserService', () => {
     service.onOnboardingDone()
     await settle()
     expect(settings.defaultBrowserPromo.sessions).toBe(1)
+  })
+
+  it('with the prompts switched off (the shipped setting), never puts a sheet or banner up', async () => {
+    nudges.on = false
+    try {
+      for (const sessions of [PROMO_FIRST_SESSION - 1, PROMO_FIRST_SESSION + 1]) {
+        const { browser, settings } = fake({ promo: { sessions } })
+        const service = new DefaultBrowserService(browser, SURFACES)
+        service.start()
+        await settle()
+        service.onForeground()
+        await settle()
+        expect(service.status().prompt).toBeNull()
+        expect(settings.defaultBrowserPromo.promptedAt).toBeNull()
+      }
+    } finally {
+      nudges.on = true
+    }
   })
 
   it('puts the sheet up in the session the rules say, and remembers it', async () => {

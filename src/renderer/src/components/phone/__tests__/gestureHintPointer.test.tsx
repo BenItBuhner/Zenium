@@ -4,6 +4,10 @@ import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { UIState } from '@shared/types'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+vi.mock('@shared/nudges', () => ({ UNPROMPTED_NUDGES: true }))
+
 /*
  * The gesture hint under a pointer that can hover (§9.36): the phone chrome in a narrow Samsung
  * DeX window is driven by a mouse, and "swipe the address bar" is a finger's sentence. The hook

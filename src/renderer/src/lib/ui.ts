@@ -45,7 +45,7 @@ import { searchChoiceCovers } from './searchChoice'
 import { awaitingShow, coverStore, markCoverDrop } from './cover'
 import { pageCovered, pageOffScreen, pageViewStore, type Hold } from './pageView'
 import { crossReaderView } from './readerTransition'
-import { activeTab } from './selectors'
+import { activeTab, isEmptySplitPane } from './selectors'
 import {
   QR_CODE_SEAM_GUARD_MS,
   SHARE_SEAM_GUARD_MS,
@@ -392,6 +392,12 @@ export interface UiState {
    * – so a menu over a docked toolbox leaves the toolbox in view. Null with none docked there.
    */
   toolboxSnapshot: string | null
+  /**
+   * The pictures of the other panes of `snapshotTabId`'s split, by tab, taken with `snapshot`:
+   * under a cover the whole split stands as it was – each pane's picture in its own box – rather
+   * than the active pane's picture stretched over the frame. Empty outside a split.
+   */
+  splitSnapshots: Record<string, string>
   /** At most one toast is live; a toast on its way out may still be alongside it. */
   toasts: Toast[]
   /** The screenshot preview card in the toast's slot (one live, one maybe on its way out). */
@@ -406,6 +412,8 @@ export interface UiState {
   compactHover: boolean
   /** The hidden top toolbar (compact mode, fullscreen) is out over a picture of the page. */
   toolbarHover: boolean
+  /** A Windows browser window's hidden caption buttons are out over a picture of the page. */
+  captionHover: boolean
   /**
    * The collapsed rail's flyout (tabs-03, `useRailFlyout`) is out over a picture of the page:
    * from the capture that stands in for the page until the fold back to the rail rests.
@@ -761,6 +769,7 @@ export const uiStore = createStore<UiState>(
     snapshot: null,
     snapshotTabId: null,
     toolboxSnapshot: null,
+    splitSnapshots: {},
     toasts: [],
     screenshotCards: [],
     longScreenshot: null,
@@ -769,6 +778,7 @@ export const uiStore = createStore<UiState>(
     drag: null,
     compactHover: false,
     toolbarHover: false,
+    captionHover: false,
     railFlyout: false,
     renamingTabId: null,
     renamingFolderId: null,
@@ -1328,7 +1338,7 @@ export async function captureActiveTab(
   { fresh = false }: { fresh?: boolean } = {}
 ): Promise<void> {
   if (!tabId) {
-    uiStore.set({ snapshot: null, snapshotTabId: null, toolboxSnapshot: null })
+    uiStore.set({ snapshot: null, snapshotTabId: null, toolboxSnapshot: null, splitSnapshots: {} })
     return
   }
   if (snapshotHeld(tabId)) return
@@ -1338,23 +1348,43 @@ export async function captureActiveTab(
     const args = fresh ? { tabId, fresh } : { tabId }
     // A toolbox docked in the tab's box (§9.29) is pictured with the page, the two asked for
     // together so the cover swaps in whole; the picture goes under the page's in `ContentArea`.
-    const [data, toolbox] = await Promise.all([
+    // The other panes of a split are pictured in the same turn, so the split stands whole.
+    const partners = splitPartnersOf(tabId)
+    const [data, toolbox, ...paneData] = await Promise.all([
       cmd('overlay.snapshot', args).catch(() => null),
-      toolboxDockedIn(tabId) ? cmd('overlay.snapshotDevtools', args).catch(() => null) : null
+      toolboxDockedIn(tabId) ? cmd('overlay.snapshotDevtools', args).catch(() => null) : null,
+      ...partners.map((id) => cmd('overlay.snapshot', { tabId: id }).catch(() => null))
     ])
     if (data) rememberThumbnail(tabId, data)
+    const splitSnapshots: Record<string, string> = {}
+    partners.forEach((id, i) => {
+      const picture = paneData[i] ?? null
+      if (picture) rememberThumbnail(id, picture)
+      const shown = picture ?? thumbnailOf(id)
+      if (shown) splitSnapshots[id] = shown
+    })
     // A page that is already hidden (behind the gesture stage) cannot be captured: show what it
     // looked like the last time it was.
     uiStore.set({
       snapshot: data ?? thumbnailOf(tabId),
       snapshotTabId: tabId,
-      toolboxSnapshot: toolbox
+      toolboxSnapshot: toolbox,
+      splitSnapshots
     })
   })().finally(() => {
     captures.delete(tabId)
   })
   captures.set(tabId, capture)
   return capture
+}
+
+/** The other tabs of `tabId`'s split group that have a page to picture (none outside a split). */
+function splitPartnersOf(tabId: string): string[] {
+  const state = browserStore.get().state
+  const groupId = state?.tabs?.[tabId]?.splitGroupId
+  const group = groupId ? state?.splitGroups?.[groupId] : undefined
+  if (!state || !group) return []
+  return group.tabIds.filter((id) => id !== tabId && state.tabs[id] && !isEmptySplitPane(state, id))
 }
 
 /** Whether `tabId`'s developer toolbox stands docked in its frame box (§9.29), by the tab's own reading. */
@@ -1540,6 +1570,7 @@ export function invalidateSnapshot(): void {
     !ui.drag &&
     !ui.compactHover &&
     !ui.toolbarHover &&
+    !ui.captionHover &&
     !ui.railFlyout &&
     !ui.drawerOpen &&
     !ui.menu &&
@@ -1601,7 +1632,7 @@ export function invalidateSnapshot(): void {
     }
     snapshotStale = false
     if (ui.snapshotTabId && ui.snapshot) markCoverDrop(ui.snapshotTabId)
-    uiStore.set({ snapshot: null, snapshotTabId: null, toolboxSnapshot: null })
+    uiStore.set({ snapshot: null, snapshotTabId: null, toolboxSnapshot: null, splitSnapshots: {} })
   }
 }
 
@@ -1692,6 +1723,7 @@ export function pageHidden(ui: UiState): boolean {
     overlayCoversContent(ui) ||
     ui.compactHover ||
     ui.toolbarHover ||
+    ui.captionHover ||
     ui.railFlyout ||
     ui.frameDialogCover > 0
   )
@@ -3240,6 +3272,7 @@ export function panelAloneOverContent(ui: UiState): boolean {
       // reduced check needs no clearing of them either.
       ui.compactHover ||
       ui.toolbarHover ||
+      ui.captionHover ||
       // "Hold ⌘Q to quit" over a hung page's picture (session-08, `lib/quitHoldCover.ts`): the
       // chrome's twin of the notice, a status block with no scrim as the page-drawn one has
       // none – the page under the notice looks as it did.

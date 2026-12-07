@@ -7279,8 +7279,15 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
     expect(patches).toEqual([{ unloadEnabled: false }])
   })
 
+  /** The desktop with Automatic sleeping tabs handed over to Custom's fixed timers. */
+  const CUSTOM_STATE = (settings: Partial<Settings> = {}): UIState => {
+    const s = DESKTOP_STATE(settings)
+    s.settings.resources = { ...s.settings.resources, mode: 'custom' }
+    return s
+  }
+
   it('maps Chrome’s tiers onto unloadTimeoutMinutes as a radio – Moderate 6 h, Balanced 4 h, Maximum 2 h – and lists the shipped 20 minutes in its place as Custom', () => {
-    const { model, patches } = perf(DESKTOP_STATE())
+    const { model, patches } = perf(CUSTOM_STATE())
     const tier = row(model, 'memory-saver-tier')
     if (tier.kind !== 'value') throw new Error('not a choice')
     expect(tier.label).toBe('Memory Saver options')
@@ -7290,42 +7297,62 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
     // where it falls, shortest last, and picked (the migration affordance, pr-584 §D (3)); a
     // fresh desktop profile starts on Balanced (`freshPerformanceDefaults`, the core's).
     expect(tier.options.map((o) => [o.value, o.label])).toEqual([
+      ['auto', 'Automatic (recommended)'],
       ['360', 'Moderate'],
-      ['240', 'Balanced (recommended)'],
+      ['240', 'Balanced'],
       ['120', 'Maximum'],
       ['20', 'Custom – 20 minutes']
     ])
     expect(tier.value).toBe('20')
-    expect(tier.options.map((o) => o.description)).toEqual([
+    expect(tier.options.slice(1).map((o) => o.description)).toEqual([
       'Get moderate memory savings. Your tabs become inactive after a longer period of time – 6 hours.',
       'Get balanced memory savings. Your tabs become inactive after an optimal period of time – 4 hours.',
       'Get maximum memory savings. Your tabs become inactive after a shorter period of time – 2 hours.',
       'The timer set before these options; kept until you pick one of them.'
     ])
     tier.onChange('120')
-    expect(patches).toEqual([{ unloadTimeoutMinutes: 120 }])
+    expect(patches).toEqual([
+      { unloadTimeoutMinutes: 120, resources: expect.objectContaining({ mode: 'custom' }) }
+    ])
 
     // On a tier, Chrome's three alone; an off-tier value between two tiers sits between them.
-    const onTier = row(
-      perf(DESKTOP_STATE({ unloadTimeoutMinutes: 240 })).model,
-      'memory-saver-tier'
-    )
+    const onTier = row(perf(CUSTOM_STATE({ unloadTimeoutMinutes: 240 })).model, 'memory-saver-tier')
     if (onTier.kind !== 'value') throw new Error('not a choice')
-    expect(onTier.options.map((o) => o.value)).toEqual(['360', '240', '120'])
+    expect(onTier.options.map((o) => o.value)).toEqual(['auto', '360', '240', '120'])
     expect(onTier.value).toBe('240')
     const between = row(
-      perf(DESKTOP_STATE({ unloadTimeoutMinutes: 180 })).model,
+      perf(CUSTOM_STATE({ unloadTimeoutMinutes: 180 })).model,
       'memory-saver-tier'
     )
     if (between.kind !== 'value') throw new Error('not a choice')
-    expect(between.options.map((o) => o.value)).toEqual(['360', '240', '180', '120'])
-    expect(between.options[2].label).toBe('Custom – 3 hours')
-    const longer = row(
-      perf(DESKTOP_STATE({ unloadTimeoutMinutes: 720 })).model,
-      'memory-saver-tier'
-    )
+    expect(between.options.map((o) => o.value)).toEqual(['auto', '360', '240', '180', '120'])
+    expect(between.options[3].label).toBe('Custom – 3 hours')
+    const longer = row(perf(CUSTOM_STATE({ unloadTimeoutMinutes: 720 })).model, 'memory-saver-tier')
     if (longer.kind !== 'value') throw new Error('not a choice')
-    expect(longer.options.map((o) => o.value)).toEqual(['720', '360', '240', '120'])
+    expect(longer.options.map((o) => o.value)).toEqual(['auto', '720', '360', '240', '120'])
+  })
+
+  it('offers Automatic first on the desktop and checks it while Automatic sleeping tabs run – never a timer the browser is not using', () => {
+    const { model, patches } = perf(DESKTOP_STATE({ unloadTimeoutMinutes: 240 }))
+    const tier = row(model, 'memory-saver-tier')
+    if (tier.kind !== 'value') throw new Error('not a choice')
+    expect(tier.value).toBe('auto')
+    expect(tier.options[0].label).toBe('Automatic (recommended)')
+    // One recommendation on the radio.
+    expect(tier.options.filter((o) => o.label.includes('recommended'))).toHaveLength(1)
+    tier.onChange('auto')
+    expect(patches.at(-1)).toEqual({ resources: expect.objectContaining({ mode: 'auto' }) })
+    // Without the governor (switched off) nothing runs Automatic: Chrome's tiers alone.
+    const off = perf(
+      DESKTOP_STATE({
+        unloadTimeoutMinutes: 240,
+        resources: { ...DESKTOP_STATE().settings.resources, enabled: false }
+      })
+    ).model
+    const plain = row(off, 'memory-saver-tier')
+    if (plain.kind !== 'value') throw new Error('not a choice')
+    expect(plain.options.map((o) => o.value)).toEqual(['360', '240', '120'])
+    expect(plain.value).toBe('240')
   })
 
   it('lays the tier radio, the sites list and both Add rows out at .4 while Memory Saver is off (§10.4)', () => {
@@ -10511,7 +10538,9 @@ describe('Settings › System: in-app proxy configuration', () => {
     ]
     expect(modes.map(([mode]) => mode).sort()).toEqual([...PROXY_MODES].sort())
     for (const [mode, sentence] of modes) {
-      expect(row(section('system', holding(mode)), 'proxy-default').description, mode).toBe(sentence)
+      expect(row(section('system', holding(mode)), 'proxy-default').description, mode).toBe(
+        sentence
+      )
     }
     def.controlled!.onDisable()
     expect(invoke).toHaveBeenCalledWith('extension.setEnabled', {

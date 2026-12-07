@@ -9,6 +9,10 @@ import type { Tab, UIState } from '@shared/types'
 import type { UiState } from '@renderer/lib/ui'
 import { BLANK_URL } from '@shared/url'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+vi.mock('@shared/nudges', () => ({ UNPROMPTED_NUDGES: true }))
+
 /*
  * The desktop's host for the page-edge band (motion spec §3.2, §3.4, §10; content/PageBandHost.tsx):
  * what it tells the model of the frame – the tab in front and its scene, whether a band may

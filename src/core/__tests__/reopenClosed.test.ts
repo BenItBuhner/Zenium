@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { HostCapabilities, Platform as PlatformOs } from '../../shared/types'
+import type { HostCapabilities, Platform as PlatformOs, SplitGroup } from '../../shared/types'
 import { Browser } from '../browser'
 import type { Platform, StoreIO, TabView, TabViewHost, WindowHost } from '../platform'
 import type { ZenWindow } from '../window'
@@ -296,5 +296,71 @@ describe('Ctrl+Shift+T', () => {
     h.reopen()
     expect(h.urls()).toContain('https://loose.test/')
     expect(h.browser.session.summaries()).toEqual([])
+  })
+})
+
+describe('Ctrl+Shift+T on a split view pane', () => {
+  const groupOf = (h: Harness, url: string): SplitGroup | undefined => {
+    const tab = h.tabByUrl(url) as { splitGroupId?: string | null } | undefined
+    const id = tab?.splitGroupId
+    return id ? h.browser.state.model.splitGroups[id] : undefined
+  }
+  const paneUrls = (h: Harness, url: string): string[] | undefined =>
+    groupOf(h, url)?.tabIds.map((id) => h.browser.tabs.tab(id)!.url)
+
+  it('brings a two-pane split back, in its old layout and order', () => {
+    const h = harness()
+    const a = h.open('https://a.test/')
+    const b = h.open('https://b.test/')
+    h.browser.tabs.createSplit([a, b], 'horizontal', h.win)
+    h.close(a)
+    expect(groupOf(h, 'https://b.test/')).toBeUndefined()
+
+    h.reopen()
+    expect(paneUrls(h, 'https://b.test/')).toEqual(['https://a.test/', 'https://b.test/'])
+    expect(groupOf(h, 'https://a.test/')?.layout).toBe('horizontal')
+  })
+
+  it('puts a pane back into its old place in a split that is still open', () => {
+    const h = harness()
+    const ids = ['https://a.test/', 'https://b.test/', 'https://c.test/'].map((u) => h.open(u))
+    h.browser.tabs.createSplit(ids, 'vertical', h.win)
+    h.close(ids[1])
+    expect(paneUrls(h, 'https://a.test/')).toEqual(['https://a.test/', 'https://c.test/'])
+
+    h.reopen()
+    expect(paneUrls(h, 'https://a.test/')).toEqual([
+      'https://a.test/',
+      'https://b.test/',
+      'https://c.test/'
+    ])
+  })
+
+  it('leaves a partner that went into another split where the user put it', () => {
+    const h = harness()
+    const a = h.open('https://a.test/')
+    const b = h.open('https://b.test/')
+    const c = h.open('https://c.test/')
+    h.browser.tabs.createSplit([a, b], 'vertical', h.win)
+    h.close(a)
+    h.browser.tabs.createSplit([b, c], 'vertical', h.win)
+
+    h.reopen()
+    expect(groupOf(h, 'https://a.test/')).toBeUndefined()
+    expect(paneUrls(h, 'https://b.test/')).toEqual(['https://b.test/', 'https://c.test/'])
+  })
+
+  it('reopens a lone tab when its partner is gone too', () => {
+    const h = harness()
+    const a = h.open('https://a.test/')
+    const b = h.open('https://b.test/')
+    h.browser.tabs.createSplit([a, b], 'vertical', h.win)
+    h.close(b)
+    h.close(a)
+    h.reopen()
+    expect(groupOf(h, 'https://a.test/')).toBeUndefined()
+    // The second press brings the other pane and the split with it.
+    h.reopen()
+    expect(paneUrls(h, 'https://a.test/')).toEqual(['https://a.test/', 'https://b.test/'])
   })
 })

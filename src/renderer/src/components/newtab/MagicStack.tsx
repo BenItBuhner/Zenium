@@ -1,5 +1,6 @@
 import type { JSX, ReactNode, RefObject } from 'react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { UNPROMPTED_NUDGES } from '@shared/nudges'
 import {
   Bookmark,
   CircleCheck,
@@ -632,7 +633,8 @@ interface TipImpression {
 
 function impress(inputs: EducationalTipInputs, memory: EducationalTipMemory): TipImpression {
   const now = Date.now()
-  const card = pickEducationalTipCard(inputs, memory, now)
+  // The new tab shows no tip cards: nothing is suggested the user did not ask for.
+  const card = UNPROMPTED_NUDGES ? pickEducationalTipCard(inputs, memory, now) : null
   return { card, memory: card ? showEducationalTipCard(memory, card, now) : memory }
 }
 

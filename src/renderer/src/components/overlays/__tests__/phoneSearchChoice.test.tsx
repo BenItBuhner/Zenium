@@ -7,6 +7,10 @@ import { DEFAULT_SETTINGS } from '@shared/defaults'
 import { DEFAULT_SEARCH_ENGINES } from '@shared/search'
 import { shuffledSearchChoiceTiles } from '@core/searchChoice'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+vi.mock('@shared/nudges', () => ({ UNPROMPTED_NUDGES: true }))
+
 /*
  * The EEA's search-engine choice screen as the phone draws it (OMN-26; `PhoneOnboarding.tsx`,
  * `PhoneSearchChoice.tsx`) on #514's model and terms: the tour's search step is the choice

@@ -38,6 +38,10 @@ import { pageViewStore } from '@renderer/lib/pageView'
 import { FrameDialogHost } from '@renderer/lib/portals'
 import { browserStore, uiStore } from '@renderer/lib/ui'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+vi.mock('@shared/nudges', () => ({ UNPROMPTED_NUDGES: true }))
+
 /*
  * The Magic Stack on the page (NTP-16; "Cards" to the user): the cards drawn from the state in
  * the stack's order, each a page surface named for TalkBack, the strip a carousel with its page

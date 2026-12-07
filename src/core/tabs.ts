@@ -3146,11 +3146,13 @@ export class TabManager {
       : (this.pendingNavigation.get(tab.id) ?? null)
     const visited = navigation?.entries.some((e) => !isEmptyTabUrl(e.url)) ?? false
     if (isEmptyTabUrl(tab.url) && !visited) return null
+    const group = tab.splitGroupId ? this.model.splitGroups[tab.splitGroupId] : undefined
     return closedTabEntry(
       tab,
       { spaceId: tab.spaceId, folderId: tab.folderId, index, windowId: tab.windowId },
       navigation && navigation.entries.length > 0 ? navigation : null,
-      closedAt
+      closedAt,
+      group ? { tabIds: [...group.tabIds], layout: group.layout } : undefined
     )
   }
 
