@@ -37,6 +37,7 @@ import { foundLine, importGroups } from '../importRows'
 const CHROMIUM: ImportSource = {
   id: 'chromium:Profile 1',
   browser: 'chromium',
+  family: 'chromium',
   browserName: 'Chromium',
   profileId: 'Profile 1',
   name: 'Work',
@@ -49,6 +50,7 @@ const CHROMIUM: ImportSource = {
 const FIREFOX: ImportSource = {
   id: 'firefox:abcd.default',
   browser: 'firefox',
+  family: 'firefox',
   browserName: 'Firefox',
   profileId: 'abcd.default',
   name: 'default',
@@ -61,6 +63,7 @@ const FIREFOX: ImportSource = {
 const HTML: ImportSource = {
   id: 'file:bookmarks',
   browser: 'file',
+  family: 'file',
   browserName: 'Bookmarks HTML file',
   profileId: '',
   name: 'Bookmarks HTML file',
@@ -163,13 +166,18 @@ describe('the desktop pane', () => {
     const el = pane(null)
     expect(
       Array.from(el.querySelectorAll('[data-row]')).map((r) => r.getAttribute('data-row'))
-    ).toEqual(['import-browser', 'import-file-dialog'])
+    ).toEqual([
+      'import-browser',
+      'import-file-dialog',
+      'export-bookmarks-spaces',
+      'export-passwords'
+    ])
     expect(el.querySelector('[data-row="import-bookmarks-file"]')).toBeNull()
     expect(el.querySelector('[data-group="import-last"]')).toBeNull()
     const browsers = rowOf(el, 'import-browser')
     expect(browsers.classList.contains('zen-settings-control-row')).toBe(true)
     expect(browsers.querySelector('.zen-settings-label')?.textContent).toBe(
-      'Bookmarks, history, passwords and addresses'
+      'Bookmarks, history, passwords, open tabs and sign-ins'
     )
     expect(browsers.querySelector('button')?.textContent).toBe('Import…')
     expect(rowOf(el, 'import-file-dialog').querySelector('button')?.textContent).toBe(

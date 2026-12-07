@@ -89,9 +89,12 @@ function DesktopOnboarding({
   // Chrome's first-run offer: the browsers found on this computer, probed as the tour opens
   // (files alone are no offer). The step joins the tour once the probe answers.
   const [found, setFound] = useState<ImportSource[]>([])
+  /** The `ImportSource.id` picked on the import step; null is "Not now". */
+  const [importFrom, setImportFrom] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     void cmd('import.sources', undefined).then((sources) => {
+      // Nothing is picked in advance: an import starts only when the user chooses a browser.
       if (live) setFound(browserSources(sources ?? []))
     })
     return () => {
@@ -106,8 +109,6 @@ function DesktopOnboarding({
   )
   const features = useMemo(() => tourFeatures({ sync }, touchOnly), [sync, touchOnly])
   const [step, setStep] = useState<TourStep>('welcome')
-  /** The `ImportSource.id` picked on the import step; null is "Not now". */
-  const [importFrom, setImportFrom] = useState<string | null>(null)
   const [scheme, setScheme] = useState<ColorScheme>('system')
   // In the EEA the search step is the choice screen (W6-2): nothing picked in advance, the
   // step's own "Set as default" / "Skip for now" in the footer, and the core told at once.
@@ -294,11 +295,11 @@ function DesktopOnboarding({
 
         {step === 'import' && (
           <div className="flex flex-col gap-4" data-testid="onboarding-import">
-            <h2 className="text-xl font-semibold">Bring your bookmarks and settings</h2>
+            <h2 className="text-xl font-semibold">Move in from your old browser</h2>
             <p className="text-[13px] leading-relaxed text-[var(--zen-muted)]">
-              Zenium found {listNames(browsers.map((b) => b.label))} on this computer. Import the
-              bookmarks, browsing history and saved passwords you kept there – you choose what comes
-              over, and nothing in the other browser changes.
+              Zenium found {listNames(browsers.map((b) => b.label))} on this computer. Bring over
+              your bookmarks, history, passwords, open tabs and Spaces, and stay signed in to your
+              sites – you choose what comes over, and nothing in the other browser changes.
             </p>
             {/* One choice among the browsers and "Not now": a radio group (§9.14's image radio
                 cards), not a set of toggles – each card says whether it is the one checked. */}

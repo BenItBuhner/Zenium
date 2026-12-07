@@ -2351,11 +2351,42 @@ export interface BookmarkImportResult {
 // Import from other browsers (Chrome's "Import bookmarks and settings", ID-23)
 // ---------------------------------------------------------------------------
 
-/** `addresses` (ID-57): the saved addresses of a Chromium browser's `Web Data`, into the vault. */
-export type ImportKind = 'bookmarks' | 'history' | 'passwords' | 'addresses'
+/**
+ * `addresses` (ID-57): the saved addresses of a Chromium browser's `Web Data`, into the vault.
+ * `tabs`: the browser's open tabs – with Zen's and Arc's spaces, pinned tabs, folders and
+ * essentials – as Zenium spaces. `cookies`: the profile's cookies, so sites stay signed in.
+ * `searchEngines`: the engines the user added there. `extensions`: the profile's Chrome Web Store
+ * and Edge Add-ons extensions, installed again from their store.
+ */
+export type ImportKind =
+  | 'bookmarks'
+  | 'history'
+  | 'passwords'
+  | 'tabs'
+  | 'cookies'
+  | 'searchEngines'
+  | 'extensions'
+  | 'addresses'
 
 /** `file`: a Netscape bookmarks HTML or a passwords CSV the user picks (every host). */
-export type ImportBrowser = 'chrome' | 'chromium' | 'edge' | 'firefox' | 'safari' | 'file'
+export type ImportBrowser =
+  | 'chrome'
+  | 'chromium'
+  | 'edge'
+  | 'brave'
+  | 'vivaldi'
+  | 'opera'
+  | 'arc'
+  | 'firefox'
+  | 'zen'
+  | 'librewolf'
+  | 'waterfox'
+  | 'floorp'
+  | 'safari'
+  | 'file'
+
+/** The engine a browser is built on, which decides how its profile is read. */
+export type ImportFamily = 'chromium' | 'firefox' | 'safari' | 'file'
 
 /**
  * A browser profile on this machine (or a file source) the import dialog lists. Discovered by the
@@ -2365,6 +2396,8 @@ export interface ImportSource {
   /** `<browser>:<profileId>`, or `file:bookmarks` / `file:passwords`. */
   id: string
   browser: ImportBrowser
+  /** The engine `browser` is built on (Brave, Arc… are `chromium`; Zen, LibreWolf… `firefox`). */
+  family: ImportFamily
   /** "Google Chrome", "Microsoft Edge", "Firefox", "Safari", "Bookmarks HTML file". */
   browserName: string
   /** The profile directory's name (`Default`, `Profile 2`, `abcd1234.default-release`). */
@@ -6869,7 +6902,8 @@ export interface Commands {
   /** Netscape bookmark HTML import through the host's file picker. */
   'bookmark.import': { args: void; result: BookmarkImportResult | null }
   /** Netscape bookmark HTML export through the host's save dialog. */
-  'bookmark.export': { args: void; result: boolean }
+  /** `withTabs`: add a "Zenium spaces" folder of every space's tabs (a move to another browser). */
+  'bookmark.export': { args: void | { withTabs?: boolean }; result: boolean }
 
   // --- reading list (W6-1; `core/readingList.ts`) ---------------------------------------------
   /**

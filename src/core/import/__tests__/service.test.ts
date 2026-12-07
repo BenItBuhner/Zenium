@@ -21,7 +21,8 @@ import {
   ImportService,
   fullDiskAccessMessage,
   lockedMessage,
-  VAULT_LOCKED_MESSAGE
+  VAULT_LOCKED_MESSAGE,
+  VAULT_SETUP_MESSAGE
 } from '../service'
 import { FILE_SOURCE_IDS } from '../sources'
 import type { ImportedVisit } from '../types'
@@ -60,7 +61,7 @@ interface Harness {
     unlocked: boolean
     rows: ImportRow[]
     addresses: AddressEntry[]
-    unlockAnswer: 'ok' | 'denied'
+    unlockAnswer: 'ok' | 'denied' | 'setup-passphrase'
   }
   files: PickedTextFile[]
   pickOptions: unknown[]
@@ -375,7 +376,7 @@ describe('ImportService: browser profiles', () => {
     const sources = await h.service.sources()
     expect(sources[0]).toMatchObject({
       browser: 'chrome',
-      kinds: ['bookmarks', 'history', 'passwords', 'addresses'],
+      kinds: ['bookmarks', 'history', 'passwords', 'searchEngines', 'addresses'],
       running: false
     })
 
@@ -704,11 +705,21 @@ describe('ImportService: browser profiles', () => {
     const h = harness({ historyApi: false })
     await seedChrome(h.host)
     const [source] = await h.service.sources()
-    expect(source.kinds).toEqual(['bookmarks', 'passwords', 'addresses'])
+    expect(source.kinds).toEqual(['bookmarks', 'passwords', 'searchEngines', 'addresses'])
     const result = (await h.service.run(source.id, ['bookmarks', 'history']))!
     expect(result.kinds).toEqual(['bookmarks'])
     expect(result.results.history).toBeUndefined()
     expect(h.host.copyRequests).toEqual([])
+  })
+
+  it('says a vault that does not exist yet needs a passphrase', async () => {
+    const h = harness()
+    await seedChrome(h.host)
+    h.vault.unlocked = false
+    h.vault.unlockAnswer = 'setup-passphrase'
+    const [source] = await h.service.sources()
+    const result = (await h.service.run(source.id, ['passwords']))!
+    expect(result.results.passwords?.error).toBe(VAULT_SETUP_MESSAGE)
   })
 
   it('unlocks the vault before writing passwords and reports a vault that stays locked', async () => {
@@ -952,5 +963,104 @@ describe('ImportService: files', () => {
     expect(h.commits).toHaveBeenCalled()
     h.service.dismiss()
     expect(h.service.uiState()).toBeNull()
+  })
+})
+
+describe('ImportService: Windows profiles (DPAPI)', () => {
+  const HEADER = [0x01, 0x00, 0x00, 0x00, 0xd0, 0x8c, 0x9d, 0xdf]
+  const RAW_KEY = new Uint8Array(32).map((_, i) => 255 - i)
+  const LOCAL = 'C:/Users/b/AppData/Local'
+  const EDGE = `${LOCAL}/Microsoft/Edge/User Data`
+
+  async function seal(plain: string): Promise<Uint8Array> {
+    const key = await crypto.subtle.importKey('raw', RAW_KEY, 'AES-GCM', false, ['encrypt'])
+    const nonce = new Uint8Array(12).fill(7)
+    const body = new Uint8Array(
+      await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv: nonce },
+        key,
+        new TextEncoder().encode(plain)
+      )
+    )
+    return new Uint8Array([...new TextEncoder().encode('v10'), ...nonce, ...body])
+  }
+
+  it('opens Edge passwords with the Windows account key and writes cookies', async () => {
+    const h = harness({ os: 'win32' })
+    const host = new FakeImportHost('C:/Users/b', { LOCALAPPDATA: LOCAL })
+    ;(
+      h.service as unknown as { browser: { platform: { importHost: FakeImportHost } } }
+    ).browser.platform.importHost = host
+    const unprotect = vi.fn(async (blob: Uint8Array) =>
+      HEADER.every((b, i) => blob[i] === b) ? blob.subarray(HEADER.length) : null
+    )
+    const written: unknown[] = []
+    Object.assign(host, {
+      unprotectData: unprotect,
+      setCookies: async (_c: string, cookies: unknown[]) => {
+        written.push(...cookies)
+        return cookies.length
+      }
+    })
+    const wrapped = new Uint8Array([...new TextEncoder().encode('DPAPI'), ...HEADER, ...RAW_KEY])
+    host.file(
+      `${EDGE}/Local State`,
+      JSON.stringify({
+        os_crypt: { encrypted_key: btoa(String.fromCharCode(...wrapped)) },
+        profile: { info_cache: { Default: { name: 'Profile 1' } } }
+      })
+    )
+    const sealed = await seal('edge-secret')
+    host.sqlite(`${EDGE}/Default/Login Data`, (db) => {
+      chromiumLoginsSchema(db)
+      db.prepare(
+        'INSERT INTO logins(origin_url, username_value, password_value, signon_realm, date_created, blacklisted_by_user, scheme) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        'https://login.example.com/',
+        'ben',
+        sealed,
+        'https://login.example.com/',
+        webkit(T0),
+        0,
+        0
+      )
+      db.prepare(
+        'INSERT INTO logins(origin_url, username_value, password_value, signon_realm, date_created, blacklisted_by_user, scheme) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        'https://bound.example.com/',
+        'ben',
+        new TextEncoder().encode(`v20${'x'.repeat(40)}`),
+        'https://bound.example.com/',
+        webkit(T0),
+        0,
+        0
+      )
+    })
+    const cookie = await seal('token')
+    host.sqlite(`${EDGE}/Default/Network/Cookies`, (db) => {
+      db.exec(`CREATE TABLE cookies(host_key TEXT, name TEXT, value TEXT, encrypted_value BLOB, path TEXT,
+        expires_utc INTEGER, is_secure INTEGER, is_httponly INTEGER, samesite INTEGER, is_persistent INTEGER)`)
+      db.prepare('INSERT INTO cookies VALUES (?,?,?,?,?,?,?,?,?,?)').run(
+        '.example.com',
+        'sid',
+        '',
+        cookie,
+        '/',
+        webkit(NOW + 86_400_000),
+        1,
+        1,
+        1,
+        1
+      )
+    })
+    const [edge] = await h.service.sources()
+    expect(edge).toMatchObject({ browser: 'edge', family: 'chromium' })
+    expect(edge.kinds).toEqual(['passwords', 'cookies'])
+    const result = (await h.service.run(edge.id, ['passwords', 'cookies']))!
+    expect(result.results.passwords).toMatchObject({ imported: 1, unreadable: 1 })
+    expect(result.results.passwords?.note).toMatch(/Export them from Microsoft Edge/)
+    expect(h.vault.rows.map((r) => r.password)).toEqual(['edge-secret'])
+    expect(result.results.cookies).toMatchObject({ imported: 1 })
+    expect(written).toMatchObject([{ name: 'sid', value: 'token', domain: '.example.com' }])
   })
 })

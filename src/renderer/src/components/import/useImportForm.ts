@@ -121,7 +121,7 @@ export function useImportForm(
     [source, checked]
   )
 
-  const asksPrimaryPassword = source?.browser === 'firefox' && checked.has('passwords')
+  const asksPrimaryPassword = source?.family === 'firefox' && checked.has('passwords')
 
   const submit = useCallback((): void => {
     if (!source || selected.length === 0 || submitted) return

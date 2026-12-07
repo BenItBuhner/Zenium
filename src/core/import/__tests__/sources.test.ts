@@ -199,6 +199,16 @@ describe('discoverSources', () => {
     expect(await isRunning(host, chromiumLockPaths('/ud', 'win32'))).toBe(true)
   })
 
+  it('on Windows, ignores a lock file a crashed or killed browser left behind', async () => {
+    const host = new FakeImportHost()
+    host.file('/p/parent.lock', '')
+    let held = false
+    Object.assign(host, { lockHeld: async () => held })
+    expect(await isRunning(host, firefoxLockPaths('/p', 'win32'))).toBe(false)
+    held = true
+    expect(await isRunning(host, firefoxLockPaths('/p', 'win32'))).toBe(true)
+  })
+
   it('falls back to Default / Profile N directories when Local State is missing', async () => {
     const host = new FakeImportHost('/home/b')
     const ud = '/home/b/.config/chromium'

@@ -4994,6 +4994,7 @@ describe('what a row does', () => {
     const html: ImportSource = {
       id: 'file:bookmarks',
       browser: 'file',
+      family: 'file',
       browserName: 'Bookmarks HTML file',
       profileId: '',
       name: 'Bookmarks HTML file',
@@ -5202,6 +5203,7 @@ describe('what a row does', () => {
     const chrome: ImportSource = {
       id: 'chrome:Default',
       browser: 'chrome',
+      family: 'chromium',
       browserName: 'Google Chrome',
       profileId: 'Default',
       name: 'Person 1',
@@ -5214,6 +5216,7 @@ describe('what a row does', () => {
       ...chrome,
       id: 'firefox:a.default',
       browser: 'firefox',
+      family: 'firefox',
       browserName: 'Firefox',
       profileId: 'a.default',
       name: 'default'
@@ -5221,6 +5224,7 @@ describe('what a row does', () => {
     const html: ImportSource = {
       id: 'file:bookmarks',
       browser: 'file',
+      family: 'file',
       browserName: 'Bookmarks HTML file',
       profileId: '',
       name: 'Bookmarks HTML file',
@@ -5234,17 +5238,28 @@ describe('what a row does', () => {
     // Two groups, one button row each (§10.5: a command row trails its button); none of the
     // phone's whole-row file rows. The tablet is the same pane.
     const idle = mouse(none)
-    expect(idle.groups.map((g) => g.id)).toEqual(['import-browsers', 'import-file'])
-    expect(allRows(idle.groups).map((r) => r.id)).toEqual(['import-browser', 'import-file-dialog'])
-    expect(allRows(mouse(none, undefined, 'tablet').groups).map((r) => r.id)).toEqual([
+    // The way back out follows: a bookmarks-and-Spaces file and the passwords CSV.
+    const ROWS = [
       'import-browser',
-      'import-file-dialog'
+      'import-file-dialog',
+      'export-bookmarks-spaces',
+      'export-passwords'
+    ]
+    expect(idle.groups.map((g) => g.id)).toEqual([
+      'import-browsers',
+      'import-file',
+      'export-browser'
     ])
+    expect(allRows(idle.groups).map((r) => r.id)).toEqual(ROWS)
+    expect(allRows(mouse(none, undefined, 'tablet').groups).map((r) => r.id)).toEqual(ROWS)
     expect(row(idle, 'import-browser')).toMatchObject({
       kind: 'action',
-      label: 'Bookmarks, history, passwords and addresses',
-      description: 'From Google Chrome, Chromium, Microsoft Edge, Firefox or Safari',
+      label: 'Bookmarks, history, passwords, open tabs and sign-ins',
       button: 'Import…'
+    })
+    expect(row(idle, 'export-bookmarks-spaces')).toMatchObject({
+      kind: 'action',
+      button: 'Export…'
     })
     expect(row(idle, 'import-file-dialog')).toMatchObject({
       kind: 'action',
@@ -5300,7 +5315,12 @@ describe('what a row does', () => {
       }
     } as Partial<UIState>)
     const last = mouse(finished, [chrome])
-    expect(last.groups.map((g) => g.id)).toEqual(['import-browsers', 'import-file', 'import-last'])
+    expect(last.groups.map((g) => g.id)).toEqual([
+      'import-browsers',
+      'import-file',
+      'import-last',
+      'export-browser'
+    ])
     expect(last.groups[2].heading).toBe('Last import')
     expect(last.groups[2].rows.map((r) => r.id)).toEqual(['import-last-summary'])
     const summary = row(last, 'import-last-summary')

@@ -86,6 +86,7 @@ import type { QuitHoldPanel } from '../shared/quitHoldPanel'
 import type { CaptionColors } from '../shared/theme'
 import type { KeyInput } from '../shared/shortcuts'
 import type { SiteCertificate, SiteCookie } from '../shared/siteInfo'
+import type { ChromiumBrowser } from './import/locations'
 import type {
   ByteSource,
   EngineAssets,
@@ -2406,6 +2407,15 @@ export interface ExtensionHost {
     store: 'chrome-web-store' | 'edge-add-ons' | null,
     win?: ZenWindow
   ): Promise<void>
+  /**
+   * Install one extension another browser had (an import the user asked for, with the list in
+   * front of them): from its store, without a prompt per extension. `present` when it is already
+   * installed. Absent where extensions cannot be installed.
+   */
+  installImported?(
+    id: string,
+    store: 'chrome-web-store' | 'edge-add-ons'
+  ): Promise<'installed' | 'present' | 'failed'>
   /** Paths dropped on the management page: packages install, folders load unpacked after a prompt. */
   installFromDrop(paths: string[], win: ZenWindow): Promise<void>
   remove(id: string): Promise<void>
@@ -3418,6 +3428,22 @@ export interface ImportTempCopy {
  * companions) into a temp dir first, the way Chrome's importer does, so the source browser's own
  * locks are the only thing that can refuse the read.
  */
+/** One cookie read from another browser's jar, in the shape an engine's `cookies.set` takes. */
+export interface ImportedCookie {
+  /** `https://host/path` the cookie is set through. */
+  url: string
+  name: string
+  value: string
+  /** The `Domain` attribute (a leading dot for a domain cookie); absent for a host-only cookie. */
+  domain?: string
+  path: string
+  secure: boolean
+  httpOnly: boolean
+  sameSite: 'unspecified' | 'no_restriction' | 'lax' | 'strict'
+  /** Seconds since the epoch; absent for a session cookie. */
+  expirationDate?: number
+}
+
 export interface ImportHost {
   /** The user's home directory. */
   readonly homeDir: string
@@ -3442,7 +3468,23 @@ export interface ImportHost {
    * logins with ("Chrome Safe Storage"), or null when the OS has none to give (Windows, no
    * `secret-tool`, a locked keyring).
    */
-  safeStorageSecret(browser: 'chrome' | 'chromium' | 'edge'): Promise<string | null>
+  safeStorageSecret(browser: ChromiumBrowser): Promise<string | null>
+  /**
+   * Windows: open a DPAPI blob sealed for the user Zenium runs as (Chrome's `Local State` key,
+   * pre-Chrome-80 rows). Null when it will not open; absent on other systems.
+   */
+  unprotectData?(blob: Uint8Array): Promise<Uint8Array | null>
+  /**
+   * Windows: whether a running program holds the lock file at `path` open. A browser that
+   * crashed or was killed can leave its lock file behind, so there the file being present does
+   * not mean the browser is open. Absent elsewhere, where the file's presence is the answer.
+   */
+  lockHeld?(path: string): Promise<boolean>
+  /**
+   * Write imported cookies into a container's cookie jar; resolves with how many were taken.
+   * Absent where the engine's jar cannot be written (Android imports none).
+   */
+  setCookies?(containerId: string, cookies: readonly ImportedCookie[]): Promise<number>
 }
 
 /**

@@ -107,6 +107,7 @@ import { addressFormat, countries } from './credentials/address'
 import { ConnectivityService } from './connectivity'
 import { MANAGED_MENU_WAIT_MS, ManagedService } from './managed'
 import { DefaultBrowserService } from './defaultBrowser'
+import { spacesExportFolder } from './import/exportSpaces'
 import { ImportService } from './import/service'
 import { BackgroundWork } from './background/work'
 import { BlockingService } from './blocking/service'
@@ -2403,20 +2404,27 @@ export class Browser {
     return total
   }
 
-  async exportBookmarks(win: ZenWindow): Promise<boolean> {
+  /**
+   * Bookmarks as a Netscape HTML file, which every browser imports. With `withTabs` the file also
+   * carries a "Zenium spaces" folder – a folder per space with its pinned tabs, folders and open
+   * tabs, and the essentials – so a move to another browser takes the sidebar along as bookmarks.
+   */
+  async exportBookmarks(win: ZenWindow, withTabs = false): Promise<boolean> {
     const stamp = new Date().toISOString().slice(0, 10)
+    const extra = withTabs ? [spacesExportFolder(this.state.model)] : undefined
     const saved = await this.platform.dialogs.saveTextFile(
       {
-        title: 'Export bookmarks',
-        defaultName: `zenium_bookmarks_${stamp}.html`,
+        title: withTabs ? 'Export bookmarks and Spaces' : 'Export bookmarks',
+        defaultName: `zenium_${withTabs ? 'bookmarks_and_spaces' : 'bookmarks'}_${stamp}.html`,
         extensions: ['html'],
         mimeType: 'text/html',
-        text: this.bookmarks.exportHtml(`Zenium ${this.state.version}`)
+        text: this.bookmarks.exportHtml(`Zenium ${this.state.version}`, extra)
       },
       win
     )
     win.focusChrome()
-    if (saved) this.toast('Bookmarks exported', 'info', win)
+    if (saved)
+      this.toast(withTabs ? 'Bookmarks and Spaces exported' : 'Bookmarks exported', 'info', win)
     return saved
   }
 
@@ -4175,7 +4183,7 @@ export class Browser {
       'bookmark.copy': ({ ids }) => this.clipBookmarks(ids, 'copy'),
       'bookmark.paste': ({ folderId, index }) => this.bookmarks.paste(folderId, index),
       'bookmark.import': (_a, win) => this.importBookmarks(win),
-      'bookmark.export': (_a, win) => this.exportBookmarks(win),
+      'bookmark.export': (args, win) => this.exportBookmarks(win, args?.withTabs === true),
 
       'readingList.add': ({ tabId }, win) => {
         const id = tabId ?? tabs.activeTabFor(win)?.id

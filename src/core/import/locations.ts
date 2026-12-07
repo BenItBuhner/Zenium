@@ -1,4 +1,4 @@
-import type { ImportBrowser, Platform as PlatformOs } from '../../shared/types'
+import type { ImportBrowser, ImportFamily, Platform as PlatformOs } from '../../shared/types'
 
 /**
  * Where the other browsers keep their profiles on each OS, and how they name them. Pure path
@@ -7,24 +7,71 @@ import type { ImportBrowser, Platform as PlatformOs } from '../../shared/types'
  */
 
 export type ProfileBrowser = Exclude<ImportBrowser, 'file'>
-export type ChromiumBrowser = 'chrome' | 'chromium' | 'edge'
+export type ChromiumBrowser = 'chrome' | 'chromium' | 'edge' | 'brave' | 'vivaldi' | 'opera' | 'arc'
+export type FirefoxBrowser = 'firefox' | 'zen' | 'librewolf' | 'waterfox' | 'floorp'
+
+/** Discovery's order: the most used first, each family together. */
+export const CHROMIUM_BROWSERS: readonly ChromiumBrowser[] = [
+  'chrome',
+  'edge',
+  'brave',
+  'arc',
+  'vivaldi',
+  'opera',
+  'chromium'
+]
+export const FIREFOX_BROWSERS: readonly FirefoxBrowser[] = [
+  'firefox',
+  'zen',
+  'librewolf',
+  'waterfox',
+  'floorp'
+]
 
 export const BROWSER_NAMES: Record<ImportBrowser, string> = {
   chrome: 'Google Chrome',
   chromium: 'Chromium',
   edge: 'Microsoft Edge',
+  brave: 'Brave',
+  vivaldi: 'Vivaldi',
+  opera: 'Opera',
+  arc: 'Arc',
   firefox: 'Firefox',
+  zen: 'Zen',
+  librewolf: 'LibreWolf',
+  waterfox: 'Waterfox',
+  floorp: 'Floorp',
   safari: 'Safari',
   file: 'File'
 }
 
+/** The short name a space or folder made by an import carries ("Edge", "Chrome"). */
+export const SHORT_NAMES: Record<ImportBrowser, string> = {
+  ...BROWSER_NAMES,
+  chrome: 'Chrome',
+  edge: 'Edge',
+  file: 'Imported'
+}
+
+export function familyOf(browser: ImportBrowser): ImportFamily {
+  if ((CHROMIUM_BROWSERS as readonly string[]).includes(browser)) return 'chromium'
+  if ((FIREFOX_BROWSERS as readonly string[]).includes(browser)) return 'firefox'
+  return browser === 'safari' ? 'safari' : 'file'
+}
+
+export function isChromium(browser: ImportBrowser): browser is ChromiumBrowser {
+  return familyOf(browser) === 'chromium'
+}
+
+export function isFirefox(browser: ImportBrowser): browser is FirefoxBrowser {
+  return familyOf(browser) === 'firefox'
+}
+
 /** Chrome's folder names for an import that could not merge into an empty bookmarks bar. */
 export const IMPORTED_FOLDER_TITLES: Record<ImportBrowser, string> = {
-  chrome: 'Imported From Chrome',
-  chromium: 'Imported From Chromium',
-  edge: 'Imported From Edge',
-  firefox: 'Imported From Firefox',
-  safari: 'Imported From Safari',
+  ...(Object.fromEntries(
+    Object.entries(SHORT_NAMES).map(([k, name]) => [k, `Imported From ${name}`])
+  ) as Record<ImportBrowser, string>),
   file: 'Imported'
 }
 
@@ -62,7 +109,7 @@ function configHome(env: ImportEnvironment): string {
   return env.env.XDG_CONFIG_HOME || joinPath(env.homeDir, '.config')
 }
 
-function localAppData(env: ImportEnvironment): string {
+export function localAppData(env: ImportEnvironment): string {
   return env.env.LOCALAPPDATA || joinPath(env.homeDir, 'AppData', 'Local')
 }
 
@@ -71,57 +118,192 @@ function roamingAppData(env: ImportEnvironment): string {
 }
 
 /**
- * The "User Data" directories a Chromium-family browser may have: the native install first,
- * then the sandboxed packagings (Flatpak, Snap) that keep their own copy.
+ * Where a Chromium-family browser keeps its data. Most keep a "User Data" directory holding a
+ * `Local State` and one directory per profile; Opera's is itself the one profile (`single`).
  */
-export function chromiumUserDataDirs(browser: ChromiumBrowser, env: ImportEnvironment): string[] {
+export interface ChromiumInstall {
+  userData: string
+  single?: boolean
+}
+
+/** Arc's Windows build is an MSIX package: its data sits under the package's own folder. */
+export const ARC_WINDOWS_PACKAGE_PREFIX = 'TheBrowserCompany.Arc'
+
+/**
+ * The "User Data" directories a Chromium-family browser may have: the native install first,
+ * then the sandboxed packagings (Flatpak, Snap) that keep their own copy. Arc on Windows lives
+ * in a package folder whose name carries a publisher hash; `arcPackages` names the ones found.
+ */
+export function chromiumInstalls(
+  browser: ChromiumBrowser,
+  env: ImportEnvironment,
+  arcPackages: readonly string[] = []
+): ChromiumInstall[] {
   const home = env.homeDir
+  const dirs = (...paths: string[]): ChromiumInstall[] => paths.map((userData) => ({ userData }))
   switch (env.os) {
     case 'linux': {
       const config = configHome(env)
-      const flatpak = (app: string, dir: string): string =>
-        joinPath(home, '.var', 'app', app, 'config', dir)
-      if (browser === 'chrome')
-        return [joinPath(config, 'google-chrome'), flatpak('com.google.Chrome', 'google-chrome')]
-      if (browser === 'edge')
-        return [joinPath(config, 'microsoft-edge'), flatpak('com.microsoft.Edge', 'microsoft-edge')]
-      return [
-        joinPath(config, 'chromium'),
-        joinPath(home, 'snap', 'chromium', 'common', 'chromium'),
-        flatpak('org.chromium.Chromium', 'chromium')
-      ]
+      const flatpak = (app: string, ...dir: string[]): string =>
+        joinPath(home, '.var', 'app', app, 'config', ...dir)
+      switch (browser) {
+        case 'chrome':
+          return dirs(
+            joinPath(config, 'google-chrome'),
+            flatpak('com.google.Chrome', 'google-chrome')
+          )
+        case 'edge':
+          return dirs(
+            joinPath(config, 'microsoft-edge'),
+            flatpak('com.microsoft.Edge', 'microsoft-edge')
+          )
+        case 'brave':
+          return dirs(
+            joinPath(config, 'BraveSoftware', 'Brave-Browser'),
+            flatpak('com.brave.Browser', 'BraveSoftware', 'Brave-Browser'),
+            joinPath(home, 'snap', 'brave', 'current', '.config', 'BraveSoftware', 'Brave-Browser')
+          )
+        case 'vivaldi':
+          return dirs(joinPath(config, 'vivaldi'), flatpak('com.vivaldi.Vivaldi', 'vivaldi'))
+        case 'opera':
+          return [
+            { userData: joinPath(config, 'opera'), single: true },
+            { userData: flatpak('com.opera.Opera', 'opera'), single: true }
+          ]
+        case 'arc':
+          return []
+        default:
+          return dirs(
+            joinPath(config, 'chromium'),
+            joinPath(home, 'snap', 'chromium', 'common', 'chromium'),
+            flatpak('org.chromium.Chromium', 'chromium')
+          )
+      }
     }
     case 'darwin': {
       const support = joinPath(home, 'Library', 'Application Support')
-      if (browser === 'chrome') return [joinPath(support, 'Google', 'Chrome')]
-      if (browser === 'edge') return [joinPath(support, 'Microsoft Edge')]
-      return [joinPath(support, 'Chromium')]
+      switch (browser) {
+        case 'chrome':
+          return dirs(joinPath(support, 'Google', 'Chrome'))
+        case 'edge':
+          return dirs(joinPath(support, 'Microsoft Edge'))
+        case 'brave':
+          return dirs(joinPath(support, 'BraveSoftware', 'Brave-Browser'))
+        case 'vivaldi':
+          return dirs(joinPath(support, 'Vivaldi'))
+        case 'opera':
+          return [{ userData: joinPath(support, 'com.operasoftware.Opera'), single: true }]
+        case 'arc':
+          return dirs(joinPath(support, 'Arc', 'User Data'))
+        default:
+          return dirs(joinPath(support, 'Chromium'))
+      }
     }
     case 'win32': {
       const local = localAppData(env)
-      if (browser === 'chrome') return [joinPath(local, 'Google', 'Chrome', 'User Data')]
-      if (browser === 'edge') return [joinPath(local, 'Microsoft', 'Edge', 'User Data')]
-      return [joinPath(local, 'Chromium', 'User Data')]
+      switch (browser) {
+        case 'chrome':
+          return dirs(joinPath(local, 'Google', 'Chrome', 'User Data'))
+        case 'edge':
+          return dirs(joinPath(local, 'Microsoft', 'Edge', 'User Data'))
+        case 'brave':
+          return dirs(joinPath(local, 'BraveSoftware', 'Brave-Browser', 'User Data'))
+        case 'vivaldi':
+          return dirs(joinPath(local, 'Vivaldi', 'User Data'))
+        case 'opera':
+          return [
+            {
+              userData: joinPath(roamingAppData(env), 'Opera Software', 'Opera Stable'),
+              single: true
+            }
+          ]
+        case 'arc':
+          return dirs(
+            ...arcPackages.map((pkg) =>
+              joinPath(local, 'Packages', pkg, 'LocalCache', 'Local', 'Arc', 'User Data')
+            )
+          )
+        default:
+          return dirs(joinPath(local, 'Chromium', 'User Data'))
+      }
     }
     default:
       return []
   }
 }
 
-/** The directories holding Firefox's `profiles.ini`. */
-export function firefoxRoots(env: ImportEnvironment): string[] {
+/** The "User Data" directories alone (the shape the older callers and tests use). */
+export function chromiumUserDataDirs(browser: ChromiumBrowser, env: ImportEnvironment): string[] {
+  return chromiumInstalls(browser, env).map((i) => i.userData)
+}
+
+/**
+ * Arc's sidebar – its spaces, pinned tabs and favourites – sits beside "User Data" as
+ * `StorableSidebar.json`: shared by every Arc profile, read with the first.
+ */
+export function arcSidebarPath(userData: string): string {
+  return joinPath(dirName(userData), 'StorableSidebar.json')
+}
+
+/** The directories holding a Firefox-family browser's `profiles.ini`. */
+export function firefoxRoots(
+  env: ImportEnvironment,
+  browser: FirefoxBrowser = 'firefox'
+): string[] {
   const home = env.homeDir
+  const flatpak = (app: string, dir: string): string => joinPath(home, '.var', 'app', app, dir)
   switch (env.os) {
     case 'linux':
-      return [
-        joinPath(home, '.mozilla', 'firefox'),
-        joinPath(home, 'snap', 'firefox', 'common', '.mozilla', 'firefox'),
-        joinPath(home, '.var', 'app', 'org.mozilla.firefox', '.mozilla', 'firefox')
-      ]
-    case 'darwin':
-      return [joinPath(home, 'Library', 'Application Support', 'Firefox')]
-    case 'win32':
-      return [joinPath(roamingAppData(env), 'Mozilla', 'Firefox')]
+      switch (browser) {
+        case 'zen':
+          return [
+            joinPath(home, '.zen'),
+            joinPath(configHome(env), 'zen'),
+            flatpak('app.zen_browser.zen', '.zen')
+          ]
+        case 'librewolf':
+          return [
+            joinPath(home, '.librewolf'),
+            joinPath(configHome(env), 'librewolf', 'librewolf'),
+            flatpak('io.gitlab.librewolf-community', '.librewolf')
+          ]
+        case 'waterfox':
+          return [joinPath(home, '.waterfox'), flatpak('net.waterfox.waterfox', '.waterfox')]
+        case 'floorp':
+          return [joinPath(home, '.floorp'), flatpak('one.ablaze.floorp', '.floorp')]
+        default:
+          return [
+            joinPath(home, '.mozilla', 'firefox'),
+            joinPath(home, 'snap', 'firefox', 'common', '.mozilla', 'firefox'),
+            joinPath(home, '.var', 'app', 'org.mozilla.firefox', '.mozilla', 'firefox')
+          ]
+      }
+    case 'darwin': {
+      const support = joinPath(home, 'Library', 'Application Support')
+      const name = {
+        firefox: 'Firefox',
+        zen: 'zen',
+        librewolf: 'librewolf',
+        waterfox: 'Waterfox',
+        floorp: 'Floorp'
+      }[browser]
+      return [joinPath(support, name)]
+    }
+    case 'win32': {
+      const roaming = roamingAppData(env)
+      switch (browser) {
+        case 'zen':
+          return [joinPath(roaming, 'zen')]
+        case 'librewolf':
+          return [joinPath(roaming, 'librewolf')]
+        case 'waterfox':
+          return [joinPath(roaming, 'Waterfox')]
+        case 'floorp':
+          return [joinPath(roaming, 'Floorp')]
+        default:
+          return [joinPath(roaming, 'Mozilla', 'Firefox')]
+      }
+    }
     default:
       return []
   }
@@ -255,7 +437,18 @@ export const CHROMIUM_FILES = {
   /** The profile's logins; `Login Data For Account` holds the account-store ones (Chrome 8x+). */
   logins: ['Login Data', 'Login Data For Account'],
   /** The autofill database: saved addresses (local and account ones alike, ID-57), payment methods. */
-  addresses: 'Web Data'
+  addresses: 'Web Data',
+  /** The search engines (`keywords` table) live in the same database. */
+  searchEngines: 'Web Data',
+  /** Chrome 96+ keeps the cookie jar under `Network`; older profiles beside the rest. */
+  cookies: ['Network/Cookies', 'Cookies'],
+  /** The session logs: `Sessions/Session_<time>` (Chrome 100+), `Current Session` before. */
+  sessions: 'Sessions',
+  /** Chrome 13x+ also (or only) writes the log sealed with the profile's key here. */
+  encryptedSessions: 'Sessions_Encrypted',
+  legacySessions: ['Current Session', 'Last Session'],
+  /** The installed extensions and their settings. */
+  preferences: ['Secure Preferences', 'Preferences']
 } as const
 
 export const FIREFOX_FILES = {
@@ -264,7 +457,19 @@ export const FIREFOX_FILES = {
   /** The saved logins, sealed with the master key in `key`. */
   logins: 'logins.json',
   /** NSS's key store (SQLite): the master key wrapped with the primary password. */
-  key: 'key4.db'
+  key: 'key4.db',
+  cookies: 'cookies.sqlite',
+  /** The open windows: the clean-exit file, then the running browser's recovery copies. */
+  sessions: [
+    'sessionstore.jsonlz4',
+    'sessionstore-backups/recovery.jsonlz4',
+    'sessionstore-backups/recovery.baklz4',
+    'sessionstore-backups/previous.jsonlz4'
+  ],
+  /** Zen 1.17+ keeps its sidebar – spaces, pinned tabs, folders, essentials – here. */
+  zenSessions: ['zen-sessions.jsonlz4', 'zen-sessions-backup/clean.jsonlz4'],
+  /** The search engines the user added (`search.json.mozlz4`). */
+  search: 'search.json.mozlz4'
 } as const
 
 export const SAFARI_FILES = {

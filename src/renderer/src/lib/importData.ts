@@ -16,14 +16,35 @@ import type {
  */
 
 /** The kinds in the dialog's order with Chrome's labels ("Favorites/Bookmarks" is "Bookmarks" here). */
-export const KIND_ORDER: readonly ImportKind[] = ['bookmarks', 'history', 'passwords', 'addresses']
+export const KIND_ORDER: readonly ImportKind[] = [
+  'bookmarks',
+  'history',
+  'passwords',
+  'tabs',
+  'cookies',
+  'searchEngines',
+  'extensions',
+  'addresses'
+]
 
 export const KIND_LABEL: Record<ImportKind, string> = {
   bookmarks: 'Bookmarks',
   history: 'Browsing history',
   passwords: 'Saved passwords',
+  tabs: 'Open tabs and Spaces',
+  cookies: 'Site sign-ins (cookies)',
+  searchEngines: 'Search engines',
+  extensions: 'Extensions',
   /** The Autofill page's name for them (ID-57). */
   addresses: 'Addresses'
+}
+
+/** The second line a kind's checkbox row carries: what it brings, in plain words. */
+export const KIND_HINT: Partial<Record<ImportKind, string>> = {
+  tabs: 'Each Space, pinned tab and folder, asleep until you open it',
+  cookies: 'Stay signed in to your sites',
+  searchEngines: 'The ones you added',
+  extensions: 'Installed again from their store'
 }
 
 /** Chrome's dialog title, and its success headline. */
@@ -100,7 +121,7 @@ export function sourceCaption(
 export function runningNotice(source: ImportSource | null): string | null {
   if (!source || !source.running) return null
   const name = source.browserName
-  if (source.browser === 'firefox') return `${name} is open. Close ${name} and try again.`
+  if (source.family === 'firefox') return `${name} is open. Close ${name} and try again.`
   return `${name} is open. Zenium reads a copy of its data; if the import fails, close ${name} and try again.`
 }
 
@@ -134,6 +155,10 @@ const ITEM: Record<ImportKind, [string, string]> = {
   bookmarks: ['bookmark', 'bookmarks'],
   history: ['visit', 'visits'],
   passwords: ['password', 'passwords'],
+  tabs: ['tab', 'tabs'],
+  cookies: ['cookie', 'cookies'],
+  searchEngines: ['search engine', 'search engines'],
+  extensions: ['extension', 'extensions'],
   addresses: ['address', 'addresses']
 }
 
@@ -154,7 +179,11 @@ export function outcomeLines(kind: ImportKind, outcome: ImportKindOutcome): stri
     skipped.push(
       kind === 'history'
         ? `${outcome.duplicates.toLocaleString()} already in your history`
-        : `${outcome.duplicates.toLocaleString()} already saved`
+        : kind === 'tabs'
+          ? `${outcome.duplicates.toLocaleString()} already open`
+          : kind === 'extensions'
+            ? `${outcome.duplicates.toLocaleString()} already installed`
+            : `${outcome.duplicates.toLocaleString()} already saved`
     )
   // The engine's keyring note counts the unopened ones itself, with the reason: once is enough.
   if (outcome.unreadable > 0 && !outcome.note?.includes('could not be opened'))

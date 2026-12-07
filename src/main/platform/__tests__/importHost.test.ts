@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ElectronImportHost } from '../importHost'
+import { ElectronImportHost, lockFileHeld } from '../importHost'
 
 const roots: string[] = []
 
@@ -43,6 +43,15 @@ function writeWalDatabase(path: string): DatabaseSync {
 }
 
 describe('ElectronImportHost', () => {
+  it('checks whether a lock file is held only on Windows, and calls a free one left behind', async () => {
+    const root = scratch()
+    writeFileSync(join(root, 'parent.lock'), '')
+    expect(await lockFileHeld(join(root, 'parent.lock'))).toBe(false)
+    expect(await lockFileHeld(join(root, 'missing.lock'))).toBe(false)
+    expect(new ElectronImportHost({ os: 'linux' }).lockHeld).toBeUndefined()
+    expect(new ElectronImportHost({ os: 'win32' }).lockHeld).toBeTypeOf('function')
+  })
+
   it("stats without following symlinks, so Chrome's dangling SingletonLock shows as one", async () => {
     const root = scratch()
     const host = new ElectronImportHost({ tempRoot: root })
