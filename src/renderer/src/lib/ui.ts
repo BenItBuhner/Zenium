@@ -587,10 +587,6 @@ export interface UiState {
    * elsewhere, and the active row is the stop.
    */
   stripFocus: string | null
-  /** The glance parent has been captured and the card is animating in / shown. */
-  glanceActive: boolean
-  /** The card animation finished – the glance view may be placed. */
-  glanceReady: boolean
   spaceSlideDirection: 1 | -1 | 0
   /** Phone layout: the sidebar drawer is open over the content. */
   drawerOpen: boolean
@@ -818,8 +814,6 @@ export const uiStore = createStore<UiState>(
     selectedTabIds: [],
     selectionAnchorId: null,
     stripFocus: null,
-    glanceActive: false,
-    glanceReady: false,
     spaceSlideDirection: 0,
     drawerOpen: false,
     menu: null,

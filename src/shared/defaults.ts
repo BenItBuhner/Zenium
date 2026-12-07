@@ -284,6 +284,7 @@ export const DEFAULT_SETTINGS: Settings = {
   glanceEnabled: true,
   glanceTrigger: 'alt',
   splitEdgeZones: true,
+  motionScale: 1,
   pinnedCloseBehavior: 'reset-unload-switch',
   pinnedResetOnStartup: false,
   thirdPartyOnPinned: 'new-tab',

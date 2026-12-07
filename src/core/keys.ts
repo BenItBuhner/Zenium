@@ -95,7 +95,8 @@ export class KeyboardHandler {
         return true
       }
       if (win.glance) {
-        this.browser.tabs.closeGlance(win)
+        // The chrome animates the card out and runs the close (`glance.leave`).
+        this.browser.emit('glance.leave', { outcome: 'close' }, win)
         return true
       }
       const tab = this.browser.tabs.tab(sourceTabId)

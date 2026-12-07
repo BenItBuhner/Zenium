@@ -3,6 +3,7 @@ import { isChromePageUrl } from '@shared/internalPages'
 import type { Tab, UIState } from '@shared/types'
 import { BLANK_URL } from '@shared/url'
 import { run } from './api'
+import { leaveGlance } from './glanceMotion'
 import { closeWithUndo } from './closeUndo'
 import { SPRING_SNAPPY, SpringAnimation, type SpringConfig } from './motion/spring'
 import { closeAllPopovers, openPopoverCount, subscribePopovers } from './popoverStore'
@@ -203,7 +204,7 @@ export function closeChromeForBack(): boolean {
     return true
   }
   if (state?.glance) {
-    run('glance.close', undefined)
+    leaveGlance('close')
     return true
   }
   if (ui.findOpen && ui.findTabId) {

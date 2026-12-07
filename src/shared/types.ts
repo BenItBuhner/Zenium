@@ -3497,6 +3497,13 @@ export interface Settings {
    * targets. Absent in profiles from before it existed (read as true).
    */
   splitEdgeZones: boolean
+  /**
+   * How long the chrome's animations run, as a multiple of their designed length: 1 is the
+   * default, 0 turns them off (everything moves instantly), 2 runs them at half speed. Settings ›
+   * Look and feel's "Animation speed" slider writes one of `MOTION_SCALE_STEPS`. The system's
+   * reduce-motion preference is honoured on top of it. Absent in older profiles (read as 1).
+   */
+  motionScale: number
   pinnedCloseBehavior: PinnedCloseBehavior
   pinnedResetOnStartup: boolean
   thirdPartyOnPinned: ThirdPartyPinnedBehavior
@@ -7892,6 +7899,12 @@ export type UndoableTabClose =
 
 export interface Events {
   state: UIState
+  /**
+   * A way out of the glance the core heard (Escape or Ctrl+W inside the glance page, the Expand
+   * shortcut): the chrome pictures the glance page where it stands and runs the matching
+   * `glance.*` command, so the card animates out of it (`lib/glanceMotion.ts`).
+   */
+  'glance.leave': { outcome: 'close' | 'expand' | 'split' }
   'urlbar.toggle': { mode: UrlbarOpenMode; text?: string }
   'urlbar.close': void
   /**

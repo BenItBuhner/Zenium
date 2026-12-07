@@ -45,6 +45,7 @@ import { BookmarkUndoStack, type BookmarkUndone } from './bookmarkUndo'
 import { DownloadService, isQuarantined } from './downloads'
 import { AUTOMATIC_DOWNLOADS_PERMISSION, DownloadLimiter } from './downloadLimiter'
 import { resolveDownloadSettings } from '../shared/downloads'
+import { sanitizeMotionScale } from '../shared/motionScale'
 import { PermissionService } from './permissions'
 import { PermissionPromptService } from './permissionPrompts'
 import { PrivacyService } from './privacy'
@@ -4865,6 +4866,7 @@ export class Browser {
     }
     s.sidebarWidth = Math.max(160, Math.min(520, s.sidebarWidth))
     s.splitEdgeZones = s.splitEdgeZones !== false
+    s.motionScale = sanitizeMotionScale(s.motionScale)
     s.useSystemAccent = s.useSystemAccent === true
     s.autoRevokeUnusedPermissions = s.autoRevokeUnusedPermissions !== false
     // On only by the switch (settings-29): Chrome 152's effective default is off, after
