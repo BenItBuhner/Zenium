@@ -1,6 +1,6 @@
 import type { CSSProperties, JSX, RefObject } from 'react'
 import { useContext, useRef } from 'react'
-import { Moon, Plus, VenetianMask, X } from 'lucide-react'
+import { Moon, Pin, Plus, VenetianMask, X } from 'lucide-react'
 import type { Tab } from '@shared/types'
 import { useOnScreen } from '@renderer/hooks/useOnScreen'
 import { HINT_BUBBLE_ID } from '@renderer/lib/iph'
@@ -172,7 +172,14 @@ function CardFace({
         data-selecting={selecting || undefined}
         data-selected={(selecting && selection.selected) || undefined}
         style={style}
-        aria-label={tabCardLabel(name, position, count, active, tab.discarded === true)}
+        aria-label={tabCardLabel(
+          name,
+          position,
+          count,
+          active,
+          tab.discarded === true,
+          tab.pinned && !tab.essential
+        )}
         aria-describedby={hinted ? HINT_BUBBLE_ID : undefined}
         onPointerDown={handlers.onPointerDown}
         onPointerMove={handlers.onPointerMove}
@@ -264,6 +271,15 @@ export function CardBody({
         <span className="zen-overview-card-title min-w-0 flex-1 truncate text-[13px] font-medium">
           {masked ? PRIVATE_TAB_PLACEHOLDER : tabTitle(tab)}
         </span>
+        {tab.pinned && !tab.essential && (
+          // A pinned tab (the desktop sidebar's pinned section): the pin, a mark beside the
+          // title like the moon, so the cards that stay on Close All Tabs read as such.
+          <Pin
+            className="zen-overview-card-pinned h-4 w-4 shrink-0 opacity-60"
+            aria-hidden
+            data-pinned=""
+          />
+        )}
         {tab.discarded && (
           // A sleeping page (CT-22): the moon the sidebar's row shows, at the deemphasised
           // 69% with the title, 16 like the favicon and the close glyph beside it (§9.3); the

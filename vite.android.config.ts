@@ -189,6 +189,64 @@ function previewFetch(): Plugin {
 }
 
 /**
+ * `POST /__zen/sync-fetch` with `{ url, method, headers, body }`: sync's WebDAV request made from
+ * the dev server, answered `{ status, headers, body }` – what `SyncFetch.kt` does through OkHttp
+ * on a device (the chrome's own fetch knows no PROPFIND and is bound by CORS). Dev server only.
+ */
+function previewSyncFetch(): Plugin {
+  return {
+    name: 'zen-preview-sync-fetch',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/__zen/sync-fetch', (req, res, next) => {
+        if (req.method !== 'POST') return next()
+        const chunks: Buffer[] = []
+        req.on('data', (c: Buffer) => chunks.push(c))
+        req.on('end', () => {
+          let call: {
+            url?: string
+            method?: string
+            headers?: Record<string, string>
+            body?: string
+          }
+          try {
+            call = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+          } catch {
+            res.statusCode = 400
+            res.end()
+            return
+          }
+          if (!call.url || !/^https?:\/\//i.test(call.url)) {
+            res.statusCode = 400
+            res.end()
+            return
+          }
+          void fetch(call.url, {
+            method: call.method ?? 'GET',
+            headers: call.headers ?? {},
+            body: call.body,
+            redirect: 'manual',
+            signal: AbortSignal.timeout(PREVIEW_FETCH_TIMEOUT_MS)
+          })
+            .then(async (upstream) => {
+              const headers: Record<string, string> = {}
+              upstream.headers.forEach((value, name) => (headers[name] = value))
+              res.setHeader('content-type', 'application/json')
+              res.end(
+                JSON.stringify({ status: upstream.status, headers, body: await upstream.text() })
+              )
+            })
+            .catch(() => {
+              res.statusCode = 502
+              res.end()
+            })
+        })
+      })
+    }
+  }
+}
+
+/**
  * Builds the Android chrome: the React renderer plus the browser core, bundled for the chrome
  * WebView. Output lands in the Android app's assets so Gradle can package it.
  *
@@ -278,7 +336,10 @@ export default defineConfig(({ mode }) => {
     // The Zenium account deployment the phone's sync engine talks to
     // (`core/sync/accountEndpoints.ts`): `dev` for the development one, anything else production.
     define: {
-      __ZENIUM_ACCOUNTS_ENV__: JSON.stringify(process.env.ZENIUM_ACCOUNTS_ENV ?? 'prod')
+      __ZENIUM_ACCOUNTS_ENV__: JSON.stringify(process.env.ZENIUM_ACCOUNTS_ENV ?? 'prod'),
+      // Whether Settings › Sync offers the Zenium account (`accountsEnabled`): off until the
+      // account service is deployed; `ZENIUM_ACCOUNTS=on` builds it in.
+      __ZENIUM_ACCOUNTS__: JSON.stringify(process.env.ZENIUM_ACCOUNTS ?? 'off')
     },
     // The open-source licences list (`virtual:zenium-licences`, Settings › About), collected
     // from the installed tree at build time: the chrome's bundle carries the shared tree's
@@ -290,6 +351,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       previewPages(),
       previewFetch(),
+      previewSyncFetch(),
       previewPdfViewer(),
       licencesPlugin({ electron: false }),
       inlineScriptPlugin()

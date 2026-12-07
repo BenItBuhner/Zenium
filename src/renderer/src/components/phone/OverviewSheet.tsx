@@ -1,8 +1,9 @@
-import type { JSX, ReactNode } from 'react'
+import type { JSX, ReactNode, RefObject } from 'react'
 import { Fragment, useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Check } from 'lucide-react'
 import { useBackSurface } from '@renderer/lib/back'
+import { useLongPress } from './useLongPress'
 import { BottomSheet, type BottomSheetHandle } from '../sheet/BottomSheet'
 
 export interface SheetAction {
@@ -22,6 +23,12 @@ export interface SheetAction {
   /** The row's `data-testid`, where a driver reads it apart from its label. */
   testId?: string
   onPick: () => void
+  /**
+   * A press held on the row (or a right click): the row's own menu, as a held space in the
+   * Spaces drawer opens the space's. The phone's hold (`useLongPress`); the sheet slides away
+   * first, as for a pick, and the lift that ends the hold is no pick.
+   */
+  onHold?: () => void
 }
 
 interface Props {
@@ -86,37 +93,55 @@ export function OverviewSheet({ title, header, actions, onClose }: Props): JSX.E
             {index > 0 && action.destructive && !actions[index - 1]!.destructive && (
               <li aria-hidden className="zen-sheet-sep" data-testid="overview-sheet-sep" />
             )}
-            <li>
-              <button
-                type="button"
-                disabled={!!action.disabled}
-                className="zen-sheet-item"
-                style={action.destructive ? { color: 'var(--zen-danger)' } : undefined}
-                aria-current={action.current || undefined}
-                data-testid={action.testId}
-                onClick={() => sheet.current?.dismiss(() => action.onPick())}
-              >
-                {action.icon && (
-                  <span className="flex w-5 shrink-0 items-center justify-center">
-                    {action.icon}
-                  </span>
-                )}
-                <span className="min-w-0 flex-1 truncate">{action.label}</span>
-                {action.trailing && (
-                  <span className="shrink-0 text-[13px] tabular-nums text-[var(--zen-muted)]">
-                    {action.trailing}
-                  </span>
-                )}
-                {action.current && (
-                  // A trailing indicator: 16 on both platforms (§9.3).
-                  <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden data-check="" />
-                )}
-              </button>
-            </li>
+            <SheetRow action={action} sheet={sheet} />
           </Fragment>
         ))}
       </ul>
     </BottomSheet>,
     document.body
+  )
+}
+
+/** One row of the sheet: its pick, and its hold where it has one. */
+function SheetRow({
+  action,
+  sheet
+}: {
+  action: SheetAction
+  sheet: RefObject<BottomSheetHandle | null>
+}): JSX.Element {
+  const hold = useLongPress(() => {
+    if (action.onHold && !action.disabled) sheet.current?.dismiss(() => action.onHold?.())
+  })
+  return (
+    <li>
+      <button
+        type="button"
+        disabled={!!action.disabled}
+        className="zen-sheet-item"
+        style={action.destructive ? { color: 'var(--zen-danger)' } : undefined}
+        aria-current={action.current || undefined}
+        data-testid={action.testId}
+        {...(action.onHold ? hold.handlers : {})}
+        onClick={() => {
+          if (action.onHold && hold.swallowsClick()) return
+          sheet.current?.dismiss(() => action.onPick())
+        }}
+      >
+        {action.icon && (
+          <span className="flex w-5 shrink-0 items-center justify-center">{action.icon}</span>
+        )}
+        <span className="min-w-0 flex-1 truncate">{action.label}</span>
+        {action.trailing && (
+          <span className="shrink-0 text-[13px] tabular-nums text-[var(--zen-muted)]">
+            {action.trailing}
+          </span>
+        )}
+        {action.current && (
+          // A trailing indicator: 16 on both platforms (§9.3).
+          <Check className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden data-check="" />
+        )}
+      </button>
+    </li>
   )
 }

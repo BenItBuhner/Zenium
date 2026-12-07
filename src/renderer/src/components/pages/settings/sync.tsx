@@ -44,7 +44,13 @@ import { DeviceGlyph, anyDeviceKind } from '../../DeviceGlyph'
 import { FaviconGlyph } from './blocks'
 import { choice, type RowGroup, type SettingsRow } from './model'
 import type { SectionContext } from './sections'
-import { SyncDisconnectForm, SyncMergeForm, SyncPassphraseForm } from './syncForms'
+import {
+  SyncDisconnectForm,
+  SyncJoinForm,
+  SyncLinkCodeForm,
+  SyncMergeForm,
+  SyncPassphraseForm
+} from './syncForms'
 
 /**
  * Settings › Sync (ID-08's UI) on the shared builder: the phone's rows (design language v2
@@ -118,7 +124,21 @@ function setupGroups(sync: SyncStatus, caps: HostCapabilities): RowGroup[] {
       ? webDavDraftComplete(draft.webdav)
       : draft.folder !== null
   const choices = sync.accountAvailable || sync.webdavAvailable
+  const link: SettingsRow[] = [
+    ...(sync.hub?.available ? [linkShowRow(sync)] : []),
+    ...(sync.webdavAvailable ? [joinRow(sync, caps)] : [])
+  ]
   return [
+    ...(link.length
+      ? [
+          {
+            id: 'sync-link',
+            heading: SYNC_COPY.linkHeading,
+            description: SYNC_COPY.linkIntro,
+            rows: link
+          }
+        ]
+      : []),
     {
       id: 'sync-setup',
       heading: 'Set up sync',
@@ -524,37 +544,56 @@ function connectedGroups(
     onPress: () => run('sync.now', undefined)
   })
   const server = sync.transport === 'webdav' && sync.webdav !== null ? sync.webdav : null
+  const link: SettingsRow[] = []
+  if (sync.hub?.running)
+    link.push({
+      kind: 'action',
+      id: 'sync-sharing',
+      label: SYNC_COPY.sharing,
+      description: SYNC_COPY.sharingHint,
+      keywords: ['network', 'wi-fi', 'link', 'share'],
+      button: SYNC_COPY.stopSharing,
+      onPress: () => run('sync.stopSharing', undefined)
+    })
+  // A device that joined another's sync point links further devices from that one; the account
+  // links by signing in.
+  if (!account && !server?.linkedTo && (sync.hub?.available || server)) link.push(linkShowRow(sync))
   return [
     { id: 'sync-status', heading: 'Status', rows: status },
+    ...(link.length ? [{ id: 'sync-link', heading: SYNC_COPY.linkHeading, rows: link }] : []),
     {
       id: 'sync-where',
       heading: account
         ? SYNC_COPY.whereAccount
-        : server
-          ? SYNC_COPY.whereServer
-          : SYNC_COPY.whereFolder,
+        : server?.linkedTo
+          ? SYNC_COPY.whereLinked
+          : server
+            ? SYNC_COPY.whereServer
+            : SYNC_COPY.whereFolder,
       rows: [
         ...(account
           ? connectedAccountRows(sync)
-          : server
-            ? serverRows(server, sync.authRefused, formFactor)
-            : [
-                {
-                  kind: 'action',
-                  id: 'sync-folder',
-                  label: SYNC_COPY.folder,
-                  description: sync.folderName ?? sync.folder ?? SYNC_COPY.folderUnset,
-                  // A path while a folder is set (§9.2's exception); "Not set" is prose.
-                  address: Boolean(sync.folderName ?? sync.folder),
-                  keywords: FOLDER_KEYWORDS,
-                  button: 'Change…',
-                  onPress: () => {
-                    void cmd('sync.chooseFolder', undefined).then((folder) => {
-                      if (folder) run('sync.setFolder', { folder })
-                    })
-                  }
-                } satisfies SettingsRow
-              ]),
+          : server?.linkedTo
+            ? [linkedRow(server.linkedTo)]
+            : server
+              ? serverRows(server, sync.authRefused, formFactor)
+              : [
+                  {
+                    kind: 'action',
+                    id: 'sync-folder',
+                    label: SYNC_COPY.folder,
+                    description: sync.folderName ?? sync.folder ?? SYNC_COPY.folderUnset,
+                    // A path while a folder is set (§9.2's exception); "Not set" is prose.
+                    address: Boolean(sync.folderName ?? sync.folder),
+                    keywords: FOLDER_KEYWORDS,
+                    button: 'Change…',
+                    onPress: () => {
+                      void cmd('sync.chooseFolder', undefined).then((folder) => {
+                        if (folder) run('sync.setFolder', { folder })
+                      })
+                    }
+                  } satisfies SettingsRow
+                ]),
         deviceNameRow(sync)
       ]
     },
@@ -576,6 +615,59 @@ function connectedGroups(
     scopeGroup(sync, caps),
     { id: 'sync-off', heading: null, rows: [turnOffRow(account)] }
   ]
+}
+
+/** Link a phone or computer: the code as a QR code and as text (`SyncLinkCodeForm`). */
+function linkShowRow(sync: SyncStatus): SettingsRow {
+  const hub = sync.hub?.available && sync.transport !== 'webdav'
+  return {
+    kind: 'action',
+    id: 'sync-link-show',
+    label: SYNC_COPY.linkShow,
+    description: hub ? SYNC_COPY.linkShowHint : SYNC_COPY.linkShowServerHint,
+    keywords: ['link', 'pair', 'qr', 'code', 'phone', 'connect another device', 'scan'],
+    button: SYNC_COPY.linkShowAction,
+    form: {
+      title: SYNC_COPY.linkShowTitle,
+      description: SYNC_COPY.linkShowDescription,
+      render: (close) => <SyncLinkCodeForm close={close} />
+    }
+  }
+}
+
+/** Join with a code: scan or paste another device's link code (`SyncJoinForm`). */
+function joinRow(sync: SyncStatus, caps: HostCapabilities): SettingsRow {
+  return {
+    kind: 'action',
+    id: 'sync-join',
+    label: SYNC_COPY.join,
+    description: SYNC_COPY.joinHint,
+    keywords: ['link', 'pair', 'qr', 'code', 'scan', 'join'],
+    button: SYNC_COPY.joinButton,
+    form: {
+      title: SYNC_COPY.joinTitle,
+      description: SYNC_COPY.joinDescription,
+      render: (close) => (
+        <SyncJoinForm
+          deviceName={sync.deviceName}
+          scope={sync.scope}
+          canScan={caps.qrScan === true}
+          close={close}
+        />
+      )
+    }
+  }
+}
+
+/** The device this one is linked to (joined with its code), as a fact to read. */
+function linkedRow(name: string): SettingsRow {
+  return {
+    kind: 'info',
+    id: 'sync-linked',
+    label: 'Linked to',
+    description: name,
+    keywords: ['link', 'linked', 'computer', 'hub']
+  }
 }
 
 /**

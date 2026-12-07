@@ -60,6 +60,8 @@ import type {
   SyncDeviceKind,
   SyncDeviceTabs,
   SyncScope,
+  SyncLinkCodeResult,
+  SyncLinkResult,
   SyncSetupRefusal,
   SyncStatus,
   SyncTransportKind,
@@ -2560,6 +2562,12 @@ export interface SyncHost {
   syncNow(): Promise<void>
   confirmMerge(merge: boolean): Promise<void>
   disconnect(wipeRemote: boolean): void
+  /** The code another device scans or pastes to join this one's sync (`shared/syncLink.ts`). */
+  linkCode(win: ZenWindow): Promise<SyncLinkCodeResult>
+  /** Stop serving the sync folder to the local network. */
+  stopSharing(): Promise<void>
+  /** Join the sync of the device whose link code this is. */
+  link(code: string, deviceName: string, scope: SyncScope, win: ZenWindow): Promise<SyncLinkResult>
   flushSync(): void
   /** The other devices' open tabs as they last published them (ID-28); [] with Open tabs off. */
   tabsFromDevices(): SyncDeviceTabs[]
@@ -2637,6 +2645,25 @@ export interface SyncPlatformHost {
    * could not make across origins); hosts without one offer the folder transport only.
    */
   fetch?: SyncFetch
+  /**
+   * This computer as the home sync point for linked devices (`main/sync/hub.ts`, the desktop
+   * only): serves a folder's `zenium-sync` directory to the local network. Absent on Android.
+   */
+  hub?: SyncHubHost
+}
+
+export interface SyncHubHost {
+  /** Serve `root`'s sync directory with `token`; the port actually bound and this computer's addresses. */
+  start(options: {
+    root: string
+    token: string
+    port: number
+  }): Promise<{ port: number; addresses: string[] }>
+  stop(): Promise<void>
+  /** This computer's network addresses now (a laptop moves between networks). */
+  addresses(): string[]
+  /** A new folder of this computer's for sync started from a link code (no folder was chosen). */
+  newHomeFolder(): string
 }
 
 /**

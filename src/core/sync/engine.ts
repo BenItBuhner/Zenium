@@ -4,6 +4,8 @@ import type {
   SyncAccountLinkFailure,
   SyncDevice,
   SyncDeviceTabs,
+  SyncLinkCodeResult,
+  SyncLinkResult,
   SyncScope,
   SyncSetupRefusal,
   SyncStatus,
@@ -14,6 +16,15 @@ import type {
   WebDavSyncSettings
 } from '../../shared/types'
 import { newId } from '../../shared/ids'
+import {
+  HUB_DEFAULT_PORT,
+  decodeLinkCode,
+  encodeLinkCode,
+  hubUrls,
+  linkCandidates,
+  newHubToken,
+  type LinkVia
+} from '../../shared/syncLink'
 import { JsonStore } from '../store/JsonStore'
 import type { Browser } from '../browser'
 import type { HistoryVisitsEvent } from '../history'
@@ -117,7 +128,7 @@ import {
   type AccountGrant,
   type AccountLinkResult
 } from './account'
-import { accountEndpoints } from './accountEndpoints'
+import { accountEndpoints, accountsEnabled } from './accountEndpoints'
 
 interface Persisted {
   version: 1
@@ -186,6 +197,13 @@ interface Persisted {
    * declined. Absent when nothing is declined; forgotten with the metadata at a disconnect.
    */
   declinedExtensions?: Record<string, number>
+  /**
+   * This computer as the home sync point for linked devices (`sync.linkCode`): whether it
+   * serves the folder to the local network, the token linked devices sign in with, and the port
+   * it was last bound to (asked for again, so a phone's saved address keeps working). Absent or
+   * null until the first link code; forgotten at a disconnect.
+   */
+  hub?: { enabled: boolean; token: string; port: number } | null
 }
 
 interface Payload {
@@ -345,6 +363,10 @@ export class SyncEngine implements SyncHost {
   /** The other devices' open tabs as last read, by their (reduced) id. */
   private readonly remoteTabs = new Map<string, SyncDeviceTabs>()
   private remoteTabsVersion = 0
+  /** The sync point as it runs: the folder it serves, its port, its addresses. */
+  private hubRunning: { root: string; token: string; port: number; urls: string[] } | null = null
+  /** The start or stop in flight: the next `syncHub` waits for it, so they never overlap. */
+  private hubChange: Promise<void> = Promise.resolve()
 
   constructor(
     private readonly browser: Browser,
@@ -481,7 +503,12 @@ export class SyncEngine implements SyncHost {
       account: this.data.account ?? null,
       accountLink: this.accountLink,
       accountLinkFailure: this.accountLinkFailure,
-      accountSignedOut: this.accountSignedOut
+      accountSignedOut: this.accountSignedOut,
+      hub: {
+        available: Boolean(this.host.hub),
+        running: this.hubRunning !== null,
+        urls: this.hubRunning?.urls ?? []
+      }
     }
   }
 
@@ -492,7 +519,7 @@ export class SyncEngine implements SyncHost {
 
   /** The account takes the same: a fetch that reaches the service, a store for the refresh token. */
   private accountAvailable(): boolean {
-    return this.webdavAvailable()
+    return accountsEnabled() && this.webdavAvailable()
   }
 
   // ---------------------------------------------------------------------------
@@ -545,10 +572,15 @@ export class SyncEngine implements SyncHost {
       scope: SyncScope
       transport?: SyncTransportKind
       webdav?: WebDavSyncCredentials
+      /**
+       * Joining by link code (`link`): the key and salt the code carries stand for the
+       * passphrase, and the device named is what the status calls the folder.
+       */
+      linked?: { key: string; salt: string; name: string }
     },
     win: ZenWindow
   ): Promise<SyncSetupRefusal | null> {
-    if (!opts.passphrase || opts.passphrase.length < 8) {
+    if (!opts.linked && (!opts.passphrase || opts.passphrase.length < 8)) {
       this.browser.toast('Choose a passphrase of at least 8 characters.', 'error', win)
       return null
     }
@@ -563,6 +595,8 @@ export class SyncEngine implements SyncHost {
         return null
       }
       const { password, ...settings } = opts.webdav
+      if (opts.linked) settings.linkedTo = opts.linked.name || undefined
+      else delete settings.linkedTo
       target = { transport: 'webdav', settings, password }
     } else if (opts.transport === 'account') {
       if (!this.accountAvailable() || !this.data.account) {
@@ -631,8 +665,10 @@ export class SyncEngine implements SyncHost {
         this.browser.toast(this.describe(error), 'error', win)
         return null
       }
-      const salt = existing[0]?.envelope.salt ?? newSalt()
-      const key = await deriveKey(opts.passphrase, salt, this.host.scrypt)
+      const salt = existing[0]?.envelope.salt ?? opts.linked?.salt ?? newSalt()
+      const key = opts.linked
+        ? fromBase64(opts.linked.key)
+        : await deriveKey(opts.passphrase, salt, this.host.scrypt)
       if (existing.length) {
         try {
           await decryptJson(key, existing[0].envelope)
@@ -686,6 +722,181 @@ export class SyncEngine implements SyncHost {
     if (!this.data.pendingMerge) await this.syncNow()
     this.browser.state.commitVolatile()
     return null
+  }
+
+  // ---------------------------------------------------------------------------
+  // Link devices with a code (`shared/syncLink.ts`)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * The link code another device scans or pastes to join this one's sync. Sync off: it is
+   * turned on first, in a new folder of this computer's (`SyncHubHost.newHomeFolder`) with a
+   * random passphrase nobody has to know – the code carries the key. Data in a folder: this
+   * computer's sync point starts (or keeps running) and the code names its addresses. Data on a
+   * WebDAV server: the code carries the server and its app password, so the other device syncs
+   * through the server itself. The Zenium account is not shared by code (each device signs in).
+   */
+  async linkCode(win: ZenWindow): Promise<SyncLinkCodeResult> {
+    if (!this.data.enabled) {
+      const hub = this.host.hub
+      if (!hub) return { ok: false, reason: 'unavailable' }
+      const refusal = await this.setup(
+        {
+          folder: hub.newHomeFolder(),
+          passphrase: newHubToken(),
+          deviceName: this.data.deviceName,
+          scope: this.data.scope
+        },
+        win
+      ).catch(() => ({ reason: 'secrets' }) as SyncSetupRefusal)
+      if (refusal || !this.data.enabled) return { ok: false, reason: 'failed' }
+    }
+    if (!this.data.key || !this.data.salt) return { ok: false, reason: 'failed' }
+    const base = { name: this.data.deviceName, key: this.data.key, salt: this.data.salt }
+    if (this.data.transport === 'account') return { ok: false, reason: 'account' }
+    if (this.data.transport === 'webdav' && this.data.webdav) {
+      let password: string | null = null
+      try {
+        password = (await this.browser.platform.secrets?.get(WEBDAV_SECRET_KEY)) ?? null
+      } catch {
+        password = null
+      }
+      if (!password) return { ok: false, reason: 'failed' }
+      const { url, username, folder } = this.data.webdav
+      const via: LinkVia = { kind: 'webdav', url, username, folder, password }
+      return { ok: true, code: encodeLinkCode({ ...base, via }), via: 'webdav', urls: [url] }
+    }
+    if (!this.host.hub) return { ok: false, reason: 'unavailable' }
+    if (!this.data.hub?.enabled) {
+      this.data.hub = {
+        enabled: true,
+        token: this.data.hub?.token ?? newHubToken(),
+        port: this.data.hub?.port ?? HUB_DEFAULT_PORT
+      }
+      this.persist()
+    }
+    await this.syncHub()
+    const running = this.hubRunning
+    if (!running) return { ok: false, reason: 'failed' }
+    running.urls = hubUrls(this.host.hub.addresses(), running.port)
+    if (!running.urls.length) return { ok: false, reason: 'failed' }
+    const via: LinkVia = { kind: 'hub', urls: running.urls, token: running.token }
+    return { ok: true, code: encodeLinkCode({ ...base, via }), via: 'hub', urls: running.urls }
+  }
+
+  /** Stop serving the folder to the network; the token is kept, so linked devices resume when it is on again. */
+  async stopSharing(): Promise<void> {
+    if (!this.data.hub?.enabled) return
+    this.data.hub = { ...this.data.hub, enabled: false }
+    this.persist()
+    await this.syncHub()
+  }
+
+  /**
+   * Start, move or stop this computer's sync point to match `sync.json`: on while sync runs
+   * through a folder and sharing is on, serving that folder. Serialised: a change waits for the
+   * one before it.
+   */
+  private syncHub(): Promise<void> {
+    const next = this.hubChange.then(async () => {
+      const hub = this.host.hub
+      if (!hub) return
+      const want =
+        this.data.enabled &&
+        this.data.transport === 'folder' &&
+        this.data.folder !== null &&
+        this.data.hub?.enabled === true
+          ? { root: this.data.folder, token: this.data.hub.token, port: this.data.hub.port }
+          : null
+      const running = this.hubRunning
+      if (want && running && running.root === want.root && running.token === want.token) return
+      if (running) {
+        this.hubRunning = null
+        await hub.stop().catch(() => undefined)
+      }
+      if (want) {
+        try {
+          const started = await hub.start(want)
+          this.hubRunning = {
+            root: want.root,
+            token: want.token,
+            port: started.port,
+            urls: hubUrls(started.addresses, started.port)
+          }
+          if (this.data.hub && this.data.hub.port !== started.port) {
+            this.data.hub = { ...this.data.hub, port: started.port }
+            this.persist()
+          }
+        } catch (error) {
+          console.warn('[zen] sync: the local sync point did not start:', error)
+          this.hubRunning = null
+        }
+      }
+      this.browser.state.commitVolatile()
+    })
+    this.hubChange = next.catch(() => undefined)
+    return next
+  }
+
+  /**
+   * Join the sync of the device whose link code `text` is: each address it names is tried in
+   * turn, the first that answers is checked against the code's key (the data there must open
+   * with it), and sync is set up through it as a WebDAV device – no passphrase asked. Whatever
+   * stood here before is replaced, as Turn on sync replaces it; the merge question follows when
+   * this device has data of its own to keep.
+   */
+  async link(
+    text: string,
+    deviceName: string,
+    scope: SyncScope,
+    win: ZenWindow
+  ): Promise<SyncLinkResult> {
+    const decoded = decodeLinkCode(text)
+    if (!decoded.ok) return { ok: false, problem: decoded.problem }
+    const code = decoded.code
+    const fetch = this.host.fetch
+    if (!fetch || !this.webdavAvailable()) return { ok: false, problem: 'unavailable' }
+    let chosen: WebDavSyncCredentials | null = null
+    let refused = false
+    for (const candidate of linkCandidates(code.via)) {
+      const probe = await new WebDavTransport(candidate, fetch, { timeoutMs: 6_000 }).probe()
+      if (probe.ok) {
+        chosen = candidate
+        break
+      }
+      if (probe.kind === 'auth' || probe.kind === 'forbidden') refused = true
+    }
+    if (!chosen) return { ok: false, problem: refused ? 'refused' : 'unreachable' }
+    const key = fromBase64(code.key)
+    try {
+      const files = await readDeviceFiles(new WebDavTransport(chosen, fetch))
+      const first = files.find((f) => f.deviceId !== this.data.deviceId)
+      if (first) await decryptJson(key, first.envelope)
+    } catch (error) {
+      return { ok: false, problem: isWebDavError(error) ? 'unreachable' : 'wrong-key' }
+    }
+    const refusal = await this.setup(
+      {
+        folder: '',
+        passphrase: '',
+        deviceName,
+        scope,
+        transport: 'webdav',
+        webdav: chosen,
+        linked: { key: code.key, salt: code.salt, name: code.name }
+      },
+      win
+    )
+    if (refusal) {
+      if (refusal.reason === 'secrets') return { ok: false, problem: 'secrets' }
+      return {
+        ok: false,
+        problem: refusal.reason === 'server' && refusal.kind === 'auth' ? 'refused' : 'unreachable'
+      }
+    }
+    if (!this.data.enabled || this.data.transport !== 'webdav')
+      return { ok: false, problem: 'wrong-key' }
+    return { ok: true, name: code.name }
   }
 
   /** Reach a WebDAV server once with these credentials; nothing is made or kept (Test connection). */
@@ -1084,8 +1295,10 @@ export class SyncEngine implements SyncHost {
       pendingMerge: false,
       devices: [],
       history: { ...initialHistoryState(), seq: this.data.history.seq },
-      openTabsHash: null
+      openTabsHash: null,
+      hub: null
     }
+    void this.syncHub()
     delete this.data.unappliedExtensions
     delete this.data.declinedExtensions
     // What an absence is measured against goes with the metadata (ID-44): the next setup's
@@ -1261,6 +1474,7 @@ export class SyncEngine implements SyncHost {
       }, pollMs)
     }
     this.firstSyncTimer = setTimeout(() => void this.syncNow(), FIRST_SYNC_DELAY_MS)
+    void this.syncHub()
     this.folderName = null
     const folder = this.data.folder
     if (this.host.folderName && folder !== null && this.data.transport === 'folder') {
