@@ -10,6 +10,7 @@ import type {
   SecretStore,
   StoreIO,
   SyncFetch,
+  SyncHubHost,
   SyncPlatformHost,
   SyncTransport,
   TabView,
@@ -122,6 +123,8 @@ export function device(
     secrets?: SecretStore
     /** The host's extensions (a desktop or phone with store installs, ID-44); absent for a host without any. */
     extensions?: Platform['createExtensions']
+    /** This computer's sync point for linked devices (`SyncHubHost`); absent for a host without one. */
+    hub?: SyncHubHost
   } = {}
 ): Device {
   const transports: HarnessTransport[] = []
@@ -154,7 +157,8 @@ export function device(
     },
     scrypt: fastScrypt,
     pollMs: options.pollMs ?? 0,
-    ...(options.fetch ? { fetch: options.fetch } : {})
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    ...(options.hub ? { hub: options.hub } : {})
   }
   const platform: Platform = {
     info: { os: 'linux' as PlatformOs, version: '0.0.0' },

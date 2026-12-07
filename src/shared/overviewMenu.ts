@@ -191,6 +191,8 @@ export const OVERVIEW_LABELS = {
   spaces: 'Spaces',
   /** The Spaces sheet's last row: the space editor follows. */
   newSpace: 'New Space…',
+  /** The Spaces sheet's row for the current space: the space editor on it. */
+  editSpace: 'Edit Space…',
   /** The open group header's ⋯ (§2), its accessible name. */
   groupOptions: 'Group options',
   /** The group's rename field (§2), its accessible name. */

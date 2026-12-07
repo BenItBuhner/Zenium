@@ -1,5 +1,6 @@
 import type {
   AccountErrorKind,
+  SyncLinkProblem,
   HostCapabilities,
   SyncAccountLinkFailure,
   SyncScope,
@@ -202,8 +203,81 @@ export const SYNC_COPY = {
   accountTooLarge: 'Some of this device’s data is too large to sync.',
   accountRateLimited: 'Too many requests to your Zenium account. Try again in a moment.',
   accountUnreachable: 'Your Zenium account could not be reached.',
-  accountRefused: 'Your Zenium account did not accept the request.'
+  accountRefused: 'Your Zenium account did not accept the request.',
+  // Link devices with a code (`shared/syncLink.ts`): the quick way, no account and no passphrase.
+  linkHeading: 'Link your devices',
+  whereLinked: 'Where it syncs',
+  linkIntro:
+    'The quickest way: show a code on one device and scan it on the other. No account and no passphrase to type – everything stays end-to-end encrypted.',
+  linkShow: 'Link a phone or computer',
+  linkShowHint: 'Show a code your other device scans. This computer keeps them in sync over Wi-Fi.',
+  linkShowServerHint: 'Show a code your other device scans to join this sync.',
+  linkShowAction: 'Show code…',
+  linkShowTitle: 'Link a phone or computer',
+  linkShowDescription:
+    'On the other device, open Zenium › Settings › Sync › Join with a code, then scan this code.',
+  linkPreparing: 'Getting the code ready…',
+  linkCodeHubNote:
+    'Your devices sync through this computer whenever they are on the same Wi-Fi and Zenium is open here. Your computer may ask to allow Zenium on the network: allow it.',
+  linkCodeServerNote: 'The other device will sync through the same server as this one.',
+  linkCodeSecret:
+    'Anyone with this code can read your synced data. Only scan it with your own devices.',
+  linkCodeAccount:
+    'This device syncs through your Zenium account. Sign in to the same account on the other device instead.',
+  linkCodeUnavailable:
+    'This device cannot share its sync with a code. Show the code from a computer instead.',
+  linkCodeFailed:
+    'The code could not be made. Check that the sync folder is available and try again.',
+  linkCopy: 'Copy code',
+  linkCopied: 'Copied',
+  stopSharing: 'Stop sharing',
+  close: 'Close',
+  done: 'Done',
+  join: 'Join with a code',
+  joinHint: 'Scan or paste the code shown on your other device.',
+  joinAction: 'Link',
+  joinButton: 'Join…',
+  joinTitle: 'Join with a code',
+  joinDescription:
+    'On your other device, open Settings › Sync › Link a phone or computer. Scan the code it shows, or paste it here.',
+  joinScan: 'Scan the code',
+  joinCode: 'Link code',
+  sharing: 'Sharing with your devices',
+  sharingHint: 'Linked devices on this network sync through this computer.',
+  linkedWaiting: (name: string) =>
+    `Waiting for ${name}. Syncs when this device is on the same Wi-Fi and Zenium is open there.`,
+  linkNotACode: 'That is not a Zenium link code.',
+  linkNewer: 'That code is from a newer Zenium. Update this device first.',
+  linkDamaged: 'That code is incomplete. Copy or scan it again.',
+  linkUnreachable:
+    'The other device did not answer. Check that both are on the same Wi-Fi and Zenium is open there.',
+  linkRefused: 'The other device no longer accepts that code. Show a new one there.',
+  linkWrongKey: 'That code does not open the data on the other device. Show a new one there.',
+  linkSecrets: 'This device could not keep the link safely. Try again.',
+  linkUnavailable: 'This device cannot join with a code.'
 } as const
+
+/** Why a link code did not work, in the page's words. */
+export function linkProblemLine(problem: SyncLinkProblem): string {
+  switch (problem) {
+    case 'not-a-code':
+      return SYNC_COPY.linkNotACode
+    case 'newer-version':
+      return SYNC_COPY.linkNewer
+    case 'damaged':
+      return SYNC_COPY.linkDamaged
+    case 'unreachable':
+      return SYNC_COPY.linkUnreachable
+    case 'refused':
+      return SYNC_COPY.linkRefused
+    case 'wrong-key':
+      return SYNC_COPY.linkWrongKey
+    case 'secrets':
+      return SYNC_COPY.linkSecrets
+    case 'unavailable':
+      return SYNC_COPY.linkUnavailable
+  }
+}
 
 /**
  * Settings › Account: the Zenium account on a page of its own – the sign-in by email, the sync
@@ -321,6 +395,8 @@ export function syncScopeRowId(key: keyof SyncScope): string {
 /** The one-line status of a connected device: syncing, the last sync's age, or the wait for the first. */
 export function syncStatusLine(sync: SyncStatus, now = Date.now()): string {
   if (sync.syncing) return SYNC_COPY.syncing
+  if (sync.lastErrorKind === 'unavailable' && sync.transport === 'webdav' && sync.webdav?.linkedTo)
+    return SYNC_COPY.linkedWaiting(sync.webdav.linkedTo)
   if (sync.lastSyncAt) return `Last synced ${midSentence(relativeTime(sync.lastSyncAt, now))}`
   return SYNC_COPY.firstSync
 }
@@ -561,10 +637,14 @@ export function accountLinkFailureLine(failure: SyncAccountLinkFailure): string 
  * transport's, a record that would not decrypt) is the engine's line.
  */
 export function syncErrorLine(
-  sync: Pick<SyncStatus, 'transport' | 'lastError' | 'lastErrorKind'>
+  sync: Pick<SyncStatus, 'transport' | 'lastError' | 'lastErrorKind'> & {
+    webdav?: SyncStatus['webdav']
+  }
 ): string | null {
   const kind = sync.lastErrorKind
   if (!kind) return sync.lastError
+  // Linked to another device's own sync point: away from it is the normal case, not a fault.
+  if (kind === 'unavailable' && sync.transport === 'webdav' && sync.webdav?.linkedTo) return null
   return sync.transport === 'account'
     ? accountOutcomeLine(kind as AccountErrorKind)
     : webDavOutcomeLine(kind as WebDavErrorKind)

@@ -21,6 +21,7 @@ import {
   setQrScanIo,
   startQrScan,
   toggleQrTorch,
+  QR_LINK_CODE_MESSAGE,
   type QrScanIo
 } from '../qrScan'
 
@@ -436,5 +437,41 @@ describe('the session after the sheet', () => {
     await startQrScan({ tabId: 't2' })
     releaseQrSession(first.id)
     expect(qrStore.get().session?.phase).toBe('starting')
+  })
+})
+
+describe('link codes (Settings › Sync › Join with a code)', () => {
+  it('hands the decoded text to the form that asked, and nothing is loaded or searched', async () => {
+    const h = harness()
+    restore = setQrScanIo(h.io)
+    const taken: string[] = []
+    await startQrScan({ tabId: null, onText: (text) => void taken.push(text) })
+    qrEvent({ kind: 'ready', torch: false })
+    qrEvent({ kind: 'decoded', text: 'zenium-link:1:abc' })
+    expect(taken).toEqual(['zenium-link:1:abc'])
+    expect(h.submits).toEqual([])
+    expect(h.searches).toEqual([])
+    expect(h.cancels).toBe(1)
+    expect(currentQrPrompt()).toBeNull()
+  })
+
+  it('never searches a link code scanned from the address bar: it holds a sync key', async () => {
+    const h = harness()
+    restore = setQrScanIo(h.io)
+    await scanning(h)
+    qrEvent({ kind: 'decoded', text: 'zenium-link:1:c2VjcmV0' })
+    expect(h.submits).toEqual([])
+    expect(h.searches).toEqual([])
+    expect(h.toasts.map((t) => t.message)).toEqual([QR_LINK_CODE_MESSAGE])
+  })
+
+  it('a later address-bar scan submits as before (the taker goes with its session)', async () => {
+    const h = harness()
+    restore = setQrScanIo(h.io)
+    await startQrScan({ tabId: null, onText: () => undefined })
+    cancelQrScan()
+    const prompt = await scanning(h)
+    qrEvent({ kind: 'decoded', text: 'https://example.org/' })
+    expect(h.submits).toEqual([{ input: 'https://example.org/', prompt }])
   })
 })

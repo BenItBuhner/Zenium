@@ -3205,8 +3205,16 @@ export class Menus {
           enabled: idx < state.model.spaces.length - 1,
           click: () => this.browser.reorderSpace(spaceId, idx + 1)
         },
-        { type: 'separator' },
-        { label: 'Open in New Window', click: () => this.openSpaceInNewWindow(spaceId, win) },
+        // The phone has the one window: a space can't open in another (the Spaces sheet's hold).
+        ...(win.formFactor === 'phone'
+          ? []
+          : ([
+              { type: 'separator' },
+              {
+                label: 'Open in New Window',
+                click: () => this.openSpaceInNewWindow(spaceId, win)
+              }
+            ] as const)),
         { type: 'separator' },
         { label: 'Unload Space', click: () => tabs.unloadSpace(spaceId) },
         {
@@ -3229,7 +3237,11 @@ export class Menus {
       ],
       win,
       'space',
-      anchor
+      anchor,
+      undefined,
+      undefined,
+      // The phone's sheet names the space it acts on (a hold on a row of the Spaces sheet).
+      space.name
     )
   }
 

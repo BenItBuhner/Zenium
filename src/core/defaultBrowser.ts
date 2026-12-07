@@ -1,3 +1,4 @@
+import { UNPROMPTED_NUDGES } from '../shared/nudges'
 import type {
   AppLinkState,
   DefaultBrowserPrompt,
@@ -160,10 +161,11 @@ export class DefaultBrowserService {
   private apply(isDefault: boolean | null): void {
     const { settings } = this.browser.state
     this.isDefault = isDefault
-    // A prompt already up stays up (unless the role is now held); otherwise see what is due –
-    // only where the chrome can show it, or the showing would be spent on nothing.
+    // Zenium never asks to be the default browser on its own (no sheet, no banner): the role is
+    // a plain row in Settings, there for whoever looks for it. `UNPROMPTED_NUDGES` keeps the
+    // campaign's rules (`decidePrompt`) in reach should that ever change.
     let prompt = this.prompt
-    if (isDefault !== false) prompt = null
+    if (isDefault !== false || !UNPROMPTED_NUDGES) prompt = null
     else if (prompt === null) {
       prompt =
         this.promptSurfaces && settings.onboardingDone

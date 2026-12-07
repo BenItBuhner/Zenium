@@ -1,3 +1,4 @@
+import { UNPROMPTED_NUDGES } from '@shared/nudges'
 import { useEffect, useRef } from 'react'
 import type { PhoneBarPosition, UIState } from '@shared/types'
 import { run } from '@renderer/lib/api'
@@ -58,7 +59,7 @@ export function armGestureHint(edge: PhoneBarPosition, onShown?: () => void): ()
  */
 export function useGestureHint(state: UIState, edge: PhoneBarPosition, calm: boolean): void {
   const hover = useChromeHover()
-  const due = gestureHintDue(state.settings, hover) && calm
+  const due = UNPROMPTED_NUDGES && gestureHintDue(state.settings, hover) && calm
   // The core echoes `gestureHintDone` back a moment after the toast goes up; a chrome that gets
   // busy and calm again inside that moment must not arm a second showing.
   const shown = useRef(false)

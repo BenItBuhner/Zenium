@@ -1,12 +1,16 @@
-import { dialog, net } from 'electron'
+import { app, dialog, net } from 'electron'
+import { join } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
-import type { SyncFetch, SyncPlatformHost, SyncTransport } from '../../core/platform'
+import type { SyncFetch, SyncHubHost, SyncPlatformHost, SyncTransport } from '../../core/platform'
 import type { SyncDeviceKind } from '../../shared/types'
 import type { ZenWindow } from '../../core/window'
 import { WebDavError } from '../../core/sync/webdav'
 import type { ElectronWindow } from '../platform/window'
 import { nodeScrypt } from './scrypt'
 import { FolderTransport } from './transport'
+import { localAddresses, startHub, type HubRunning } from './hub'
 
 export { nodeScrypt }
 
@@ -89,5 +93,38 @@ export class ElectronSyncHost implements SyncPlatformHost {
 
   createTransport(folder: string): SyncTransport {
     return new FolderTransport(folder)
+  }
+
+  /** This computer as the home sync point for linked devices (`hub.ts`). */
+  readonly hub: SyncHubHost = new ElectronSyncHub()
+}
+
+class ElectronSyncHub implements SyncHubHost {
+  private running: HubRunning | null = null
+
+  async start(options: {
+    root: string
+    token: string
+    port: number
+  }): Promise<{ port: number; addresses: string[] }> {
+    await this.stop()
+    this.running = await startHub(options)
+    return { port: this.running.port, addresses: localAddresses() }
+  }
+
+  async stop(): Promise<void> {
+    const running = this.running
+    this.running = null
+    await running?.stop()
+  }
+
+  addresses(): string[] {
+    return localAddresses()
+  }
+
+  newHomeFolder(): string {
+    const folder = join(app.getPath('userData'), 'zenium-link', randomBytes(6).toString('hex'))
+    mkdirSync(folder, { recursive: true })
+    return folder
   }
 }

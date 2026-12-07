@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Check, CircleAlert, CreditCard, Fingerprint, MapPin } from 'lucide-react'
 import type { InternalPageSection } from '@shared/internalPages'
 import type {
+  AgentClientsStatus,
   AgentSkillStatus,
   AppLinkState,
   BookmarksBarMode,
@@ -4990,53 +4991,54 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
   const a = state.settings.agents
   const server = state.agentServer
   const setAgents = (patch: Partial<typeof a>): void => set({ agents: { ...a, ...patch } })
-  const groups: RowGroup[] = [
-    {
-      id: 'server',
-      heading: 'Server',
-      description:
-        'Let any AI agent drive this browser through a built-in Model Context Protocol server. Agents open their own tabs, read pages and click and type in them; each one gets a coloured cursor and tab badge.',
-      rows: [
-        {
-          kind: 'switch',
-          id: 'mcp-enabled',
-          label: 'Enable the MCP server',
-          description:
-            server.error ??
-            (server.running && server.url ? `Running at ${server.url}` : 'The server is off.'),
-          keywords: ['mcp', 'model context protocol'],
-          checked: a.enabled,
-          onChange: (v) => setAgents({ enabled: v })
-        },
-        {
-          kind: 'field',
-          id: 'mcp-port',
-          label: 'Port',
-          description: undefined,
-          value: String(a.port),
-          input: 'number',
-          min: 1024,
-          max: 65535,
-          onCommit: (value) => {
-            const port = Number(value)
-            if (!Number.isInteger(port) || port < 1024 || port > 65535)
-              return 'Enter a port from 1024 to 65535'
-            setAgents({ port })
-            return undefined
-          }
-        },
-        {
-          kind: 'switch',
-          id: 'mcp-lan',
-          label: 'Allow devices on the local network',
-          description:
-            'Off by default. Lets an agent on another device drive this browser over Wi-Fi.',
-          checked: a.lan,
-          onChange: (v) => setAgents({ lan: v })
+  const groups: RowGroup[] = []
+  if (state.capabilities.agentSkills)
+    groups.push(codingAgentsGroup(state.agentClients, state.agentSkills))
+  groups.push({
+    id: 'server',
+    heading: 'Server',
+    description:
+      'Let any AI agent drive this browser through a built-in Model Context Protocol server. Agents open their own tabs, read pages and click and type in them; each one gets a coloured cursor and tab badge.',
+    rows: [
+      {
+        kind: 'switch',
+        id: 'mcp-enabled',
+        label: 'Enable the MCP server',
+        description:
+          server.error ??
+          (server.running && server.url ? `Running at ${server.url}` : 'The server is off.'),
+        keywords: ['mcp', 'model context protocol'],
+        checked: a.enabled,
+        onChange: (v) => setAgents({ enabled: v })
+      },
+      {
+        kind: 'field',
+        id: 'mcp-port',
+        label: 'Port',
+        description: undefined,
+        value: String(a.port),
+        input: 'number',
+        min: 1024,
+        max: 65535,
+        onCommit: (value) => {
+          const port = Number(value)
+          if (!Number.isInteger(port) || port < 1024 || port > 65535)
+            return 'Enter a port from 1024 to 65535'
+          setAgents({ port })
+          return undefined
         }
-      ]
-    }
-  ]
+      },
+      {
+        kind: 'switch',
+        id: 'mcp-lan',
+        label: 'Allow devices on the local network',
+        description:
+          'Off by default. Lets an agent on another device drive this browser over Wi-Fi.',
+        checked: a.lan,
+        onChange: (v) => setAgents({ lan: v })
+      }
+    ]
+  })
   if (a.enabled && server.running && server.url) {
     const url = server.url
     const httpConfig = JSON.stringify({ mcpServers: { zenium: { url } } }, null, 2)
@@ -5047,9 +5049,9 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
     )
     groups.push({
       id: 'connect',
-      heading: 'Connect an agent',
+      heading: 'Other MCP clients',
       description:
-        'Put the token in an Authorization: Bearer header, or append ?token=… to the URL.' +
+        'For an app that is not set up above: point it at this address. Put the token in an Authorization: Bearer header, or append ?token=… to the URL.' +
         (server.lanUrls.length
           ? ` On the local network: ${server.lanUrls.join(', ')} – only share the token with devices you trust.`
           : ''),
@@ -5100,7 +5102,6 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
       ]
     })
   }
-  if (state.capabilities.agentSkills) groups.push(agentSkillGroup(state.agentSkills))
   groups.push(
     {
       id: 'behaviour',
@@ -5253,97 +5254,93 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
 }
 
 /**
- * Settings › AI Agents › Agent skill (desktop hosts, `capabilities.agentSkills`): the
- * `zenium-browser` Agent Skill – the file that teaches a coding agent to drive this browser
- * politely – installed into each notable agent's global skills folder from a switch per
- * agent, or all at once; a status row above them. Every notable tool is listed even when its
- * folder is not on this machine yet, so a switch can pre-install. Detection still drives the
- * status line's "found" wording. The rows say "agent", never the developer's "harness" (the
- * #460 gate). The status row's error state trails §10.4's 16 status glyph in the danger ink
- * through the row's one `tone`; its neutral states stay bare. A failure that is one agent's –
- * the same sentence as that row's `note` – is said once, by the row it is about, while any
- * agent has the skill: the status row keeps its count in the danger tone with the glyph (the
- * lead's tidy from the #460 r3 delta read); the line carries the sentence itself when the
- * operation failed as a whole (its record could not be saved – a sentence no row carries) or
- * when no agent has the skill. An agent's row wears the ink of its sentence's kind, not of its
- * place (the lead's #468 delta read): a failure takes the danger ink wherever it is said, a
- * caution – an edited copy left in place, a copy Zenium did not install – the warn ink; no
- * row trails a glyph (§9.33: the glyph marks the row whose whole point is the status). Remove
- * everywhere asks nothing and wears no danger ink (§10.5 as amended on #450): the files are
- * Zenium's copies, an edited one is spared by the installer's own rule, and Install brings them
- * back in one click. No modal: the group is the nudge.
+ * Settings › AI Agents › Coding agents (desktop hosts, `capabilities.agentSkills`): one button
+ * that connects every coding agent found on this computer – Zenium's MCP server added to each
+ * agent's own settings file (`main/agent/mcpClients.ts`) and the `zenium-browser` skill
+ * installed once in the shared skills folder, plus the two agents that do not read it
+ * (`main/agent/skills.ts`). A row per agent found says where its entry is; one row says where
+ * the skill is. Remove takes everything Zenium added out again and puts back what was there.
  */
-function agentSkillGroup(skills: AgentSkillStatus): RowGroup {
-  const listed = skills.targets
-  const detected = listed.filter((t) => t.detected)
-  const installed = listed.filter((t) => t.installed)
-  const foundInstalled = detected.filter((t) => t.installed)
-  const allInstalled = listed.length > 0 && installed.length === listed.length
+function codingAgentsGroup(clients: AgentClientsStatus, skills: AgentSkillStatus): RowGroup {
+  const shown = clients.clients.filter((c) => c.detected || c.installed)
+  const connected = shown.filter((c) => c.installed)
+  const waiting = shown.filter((c) => !c.installed)
+  // The skills folders, without the skill's own folder name the row's label already says.
+  const skillDirs = skills.targets
+    .filter((t) => t.installed)
+    .map((t) => t.dir.replace(/\/zenium-browser$/, ''))
+  const anything = connected.length > 0 || skillDirs.length > 0
+  const error = clients.error ?? skills.error
   const count =
-    installed.length === 0
-      ? detected.length === 0
-        ? 'No coding agent found on this computer'
-        : 'Not installed'
-      : detected.length === 0
-        ? `Installed · version ${installed[0]?.installedVersion ?? skills.version}`
-        : `Installed for ${foundInstalled.length} of ${detected.length} agents found · version ${foundInstalled[0]?.installedVersion ?? installed[0]?.installedVersion ?? skills.version}`
-  const rowSaysWhy =
-    skills.error !== null && installed.length > 0 && listed.some((t) => t.note === skills.error)
-  const status = skills.error && !rowSaysWhy ? skills.error : count
-  const allIds = listed.map((t) => t.id)
+    shown.length === 0
+      ? 'No coding agents found on this computer'
+      : connected.length === 0
+        ? `Found ${shown.length} agent${shown.length === 1 ? '' : 's'} · not set up yet`
+        : waiting.length === 0
+          ? `Set up for ${connected.length} agent${connected.length === 1 ? '' : 's'}`
+          : `Set up for ${connected.length} of ${shown.length} agents found`
   const rows: SettingsRow[] = [
     {
       kind: 'info',
-      id: 'skill-status',
-      label: 'zenium-browser skill',
-      description: status,
-      tone: skills.error ? 'danger' : undefined,
-      trailing: skills.error ? (
+      id: 'agents-status',
+      label: 'Status',
+      description: error ?? count,
+      tone: error ? 'danger' : undefined,
+      trailing: error ? (
         <CircleAlert className="zen-settings-trailing-glyph" aria-hidden="true" />
       ) : undefined,
-      keywords: ['skill', 'claude code', 'cursor', 'codex', 'opencode', 'gemini cli', 'copilot']
+      keywords: ['mcp', 'skill', 'set up', 'connect', ...clients.clients.map((c) => c.label)]
     },
-    ...listed.map((t): SettingsRow => ({
-      kind: 'switch',
-      id: `skill:${t.id}`,
-      label: t.label,
-      description: t.note ?? t.dir,
-      // The skill's directory is a path (§9.2's exception); a note in its place is prose.
-      address: t.note === null,
-      tone: t.note ? (isSkillFailure(t.note) ? 'danger' : 'warn') : undefined,
-      keywords: ['skill', t.dir],
-      checked: t.installed,
-      onChange: (v) => run(v ? 'agent.installSkill' : 'agent.uninstallSkill', { targets: [t.id] })
+    ...shown.map((c): SettingsRow => ({
+      kind: 'info',
+      id: `agent-client:${c.id}`,
+      label: c.label,
+      description: c.note ?? (c.installed ? c.file : `Not set up yet · ${c.file}`),
+      address: c.note === null && c.installed,
+      tone: c.note ? (isSkillFailure(c.note) ? 'danger' : 'warn') : undefined,
+      keywords: ['mcp', c.file]
     })),
-    allInstalled
-      ? {
-          kind: 'action',
-          id: 'skill-all',
-          label: 'Remove everywhere',
-          description: 'Takes Zenium’s copy out of each folder above; a copy you edited stays.',
-          button: 'Remove',
-          onPress: () => run('agent.uninstallSkill', { targets: allIds })
-        }
-      : {
-          kind: 'action',
-          id: 'skill-all',
-          label: 'Install for every agent found',
-          description:
-            listed.length === 0
-              ? 'Install Claude Code, Cursor, Codex, Gemini CLI, GitHub Copilot or OpenCode first, then check again.'
-              : 'Writes the skill into each folder above and keeps it current when Zenium updates.',
-          button: listed.length === 0 ? 'Check again' : 'Install',
-          onPress: () =>
-            listed.length === 0
-              ? run('agent.refreshSkill', undefined)
-              : run('agent.installSkill', { targets: allIds })
-        }
+    {
+      kind: 'info',
+      id: 'agents-skill',
+      label: 'zenium-browser skill',
+      description:
+        skills.targets.find((t) => t.note)?.note ??
+        (skillDirs.length ? skillDirs.join(', ') : 'Not installed yet'),
+      address: skillDirs.length > 0 && !skills.targets.some((t) => t.note),
+      tone: skills.targets.some((t) => t.note && isSkillFailure(t.note))
+        ? 'danger'
+        : skills.targets.some((t) => t.note)
+          ? 'warn'
+          : undefined,
+      keywords: ['skill', 'agents', ...skills.targets.map((t) => t.dir)]
+    },
+    {
+      kind: 'action',
+      id: 'agents-setup',
+      label: anything ? 'Set up again' : 'Set up every agent',
+      description: anything
+        ? 'Adds Zenium to agents installed since, and repairs any entry that went missing.'
+        : 'Turns the MCP server on, adds Zenium to each agent above and installs the skill.',
+      button: anything ? 'Set up again' : 'Set up',
+      onPress: () => run('agent.setup', undefined)
+    }
   ]
+  if (anything)
+    rows.push({
+      kind: 'action',
+      id: 'agents-remove',
+      label: 'Remove from every agent',
+      description:
+        'Takes out what Zenium added and puts back what was there before; anything you changed stays.',
+      button: 'Remove',
+      onPress: () => run('agent.removeSetup', undefined)
+    })
   return {
-    id: 'skill',
-    heading: 'Agent skill',
+    id: 'coding-agents',
+    heading: 'Coding agents',
     description:
-      'A skill file that teaches coding agents to drive this browser beside you: their own tab group, nothing touched that is not theirs. Zenium keeps a copy in each agent’s skills folder.',
+      'Connect every coding agent on this computer in one step: Zenium adds itself to each one’s MCP settings and installs its skill where agents look. Nothing else in those files changes, and each keeps a backup.',
     rows
   }
 }

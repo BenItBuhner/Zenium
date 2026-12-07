@@ -2,6 +2,7 @@ import type {
   AgentInfo,
   AwayAgentInfo,
   AgentServerStatus,
+  AgentClientsStatus,
   AgentSkillStatus,
   AutofillUIState,
   BlockedPopup,
@@ -85,6 +86,7 @@ import {
   DEFAULT_CONTAINERS,
   DEFAULT_SETTINGS,
   emptyAgentServerStatus,
+  emptyAgentClientsStatus,
   emptyAgentSkillStatus,
   emptyAutofillUIState,
   emptyPasswordsStatus,
@@ -338,6 +340,7 @@ export interface StateExtras {
   awayAgents: AwayAgentInfo[]
   agentServer: AgentServerStatus
   agentSkills: AgentSkillStatus
+  agentClients: AgentClientsStatus
   updates: UpdateStatus
   passwords: PasswordsStatus
   defaultBrowser: DefaultBrowserStatus
@@ -534,12 +537,14 @@ export class BrowserState {
       account: null,
       accountLink: null,
       accountLinkFailure: null,
-      accountSignedOut: false
+      accountSignedOut: false,
+      hub: { available: false, running: false, urls: [] }
     },
     agents: [],
     awayAgents: [],
     agentServer: emptyAgentServerStatus(),
     agentSkills: emptyAgentSkillStatus(this.version),
+    agentClients: emptyAgentClientsStatus(),
     updates: emptyUpdateStatus(this.version, {
       os: updateOsOf(this.platform),
       arch: 'universal',

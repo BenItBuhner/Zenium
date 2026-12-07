@@ -101,6 +101,7 @@ import { ResourceGovernor } from './resources/governor'
 import { ElectronSyncHost } from '../sync/host'
 import { ElectronAgentTransport } from '../agent/server'
 import { SkillInstaller } from '../agent/skills'
+import { ClientInstaller, launchFor } from '../agent/mcpClients'
 import { CookiePolicyEnforcer, ElectronSiteData } from './siteData'
 import { ElectronTranslateHost, focusedChromeWebContents } from './translate'
 import { ElectronPrintingHost } from './printing'
@@ -306,6 +307,8 @@ export class ElectronPlatform implements Platform {
   readonly tasks: ElectronTaskHost
   /** The `zenium-browser` Agent Skill into the coding harnesses' skills folders (Settings › AI Agents). */
   readonly agentSkills: SkillInstaller
+  /** Zenium's MCP server in each coding agent's settings file (Settings › AI Agents). */
+  readonly agentClients: ClientInstaller
   /** Linux: Zenium as an MPRIS player on the session bus (MW-18). */
   readonly mediaSession?: ElectronMpris
   /** The media hub's linger for a paused session: Chrome's 60 minutes, or a drive's `ZEN_MEDIA_LINGER_MS`. */
@@ -357,6 +360,8 @@ export class ElectronPlatform implements Platform {
        * none (settings-116); a normal launch carries none and the OS's accent stands.
        */
       systemAccentOverride?: string | null
+      /** The profile named by `--user-data-dir`, passed on to the agents' `--mcp` command; null when the default. */
+      customUserDataDir?: string | null
     } = {}
   ) {
     this.info = {
@@ -376,6 +381,16 @@ export class ElectronPlatform implements Platform {
     this.io = new FileStoreIO(this.profileDir)
     this.secrets = new SafeStorageSecrets(this.io)
     this.agentSkills = new SkillInstaller({ version: this.info.version, io: this.io })
+    this.agentClients = new ClientInstaller({
+      io: this.io,
+      launch: launchFor({
+        execPath: process.execPath,
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        appImage: process.env.APPIMAGE,
+        userDataDir: options.customUserDataDir ?? null
+      })
+    })
     this.blocking = new ElectronBundledLists(bundledListsDirectory(), this.profileDir)
     this.newTabBackground = new ElectronNewTabBackground(join(this.profileDir, 'newtab'))
     // The launcher confirms to the core once its files are written (the browser exists by then:

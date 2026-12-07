@@ -47,3 +47,16 @@ export function buildAccountsEnv(): AccountsEnv {
 export function accountEndpoints(env: AccountsEnv = buildAccountsEnv()): AccountEndpoints {
   return ACCOUNT_ENDPOINTS[env]
 }
+
+/** Replaced at build time with `"on"` or `"off"`; undeclared where nothing defines it (tests). */
+declare const __ZENIUM_ACCOUNTS__: string | undefined
+
+/**
+ * Whether this build offers the Zenium account at all. Off in a build until the account service
+ * is deployed (`ZENIUM_ACCOUNTS=on` turns it on), so nobody is sent to a sign-in that cannot
+ * finish; folders, WebDAV servers and link codes need no service. On where nothing defines the
+ * constant (the test runner), so the account's suites keep running.
+ */
+export function accountsEnabled(): boolean {
+  return typeof __ZENIUM_ACCOUNTS__ !== 'string' || __ZENIUM_ACCOUNTS__ === 'on'
+}

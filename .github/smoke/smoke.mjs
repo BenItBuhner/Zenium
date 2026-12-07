@@ -7469,6 +7469,14 @@ async function scenarioFeatures() {
       if (!active || active.url !== article.url) {
         throw new Error(`the active tab is ${JSON.stringify(active)}, not the article`)
       }
+      // In the sidebar layouts nothing stands across the top at rest on Windows and Linux: the
+      // bookmarks bar comes out with the window buttons only when the cursor touches the top
+      // edge (`CaptionReveal`). The toolbar layout keeps its row, and the bar under it, showing.
+      if (process.platform !== 'darwin') {
+        await s.chrome.evaluate(() =>
+          window.zen.invoke('settings.update', { toolbarLayout: 'multiple' })
+        )
+      }
       const bar = s.chrome.locator(BOOKMARKS_BAR).first()
       await bar.waitFor({ state: 'visible', timeout: 5000 })
       const chipsBefore = await bar.locator(BAR_CHIP).count()
