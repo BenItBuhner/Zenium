@@ -13,6 +13,7 @@ import {
   DEFAULT_CONTAINERS,
   DEFAULT_SETTINGS,
   emptyAgentServerStatus,
+  emptyAgentClientsStatus,
   emptyAgentSkillStatus,
   emptyAutofillUIState,
   emptyPasswordsStatus,
@@ -237,6 +238,7 @@ function state(
     awayAgents: [],
     agentServer: emptyAgentServerStatus(),
     agentSkills: emptyAgentSkillStatus(),
+    agentClients: emptyAgentClientsStatus(),
     updates: emptyUpdateStatus('0.3.0-test', { os: 'linux', arch: 'x64', kind: 'appimage' }),
     passwords: emptyPasswordsStatus(),
     autofill: emptyAutofillUIState(),
@@ -515,41 +517,37 @@ describe('switching categories', () => {
     })
   })
 
-  it('a checkbox row carries its tone, so a note under it takes the status ink', () => {
-    // The Agent skill group's rows are the checkbox rows that carry one: an agent whose folder
-    // could not be written keeps the failure sentence under its label in the danger ink – the
-    // ink of a failure wherever it is said, the same as the status row's for it (the lead's #468
-    // delta read) – and the rows with nothing to say carry no tone at all.
+  it('a coding agent’s row carries its tone, so a failure under it takes the status ink', () => {
+    // An agent whose settings file could not be changed keeps the failure sentence under its
+    // label in the danger ink, the same as the status row's; the rows with nothing to say carry
+    // no tone at all.
     const s = state(DESKTOP, 'linux', {}, 'zen://settings/agents')
-    const sentence =
-      'Could not install: something else is in the way at ~/.codex/skills/zenium-browser'
-    const target = (
-      id: string,
-      label: string,
-      installed: boolean,
-      note: string | null
-    ): UIState['agentSkills']['targets'][number] => ({
-      id,
-      label,
-      dir: `~/.${id}/skills/zenium-browser`,
-      detected: true,
-      installed,
-      installedVersion: installed ? s.version : null,
-      note
-    })
-    s.agentSkills = {
-      version: s.version,
+    const sentence = 'Could not add: ~/.cursor/mcp.json is not valid JSON, so Zenium left it alone'
+    s.agentClients = {
       error: sentence,
-      targets: [
-        target('claude', 'Claude Code', true, null),
-        target('codex', 'Codex', false, sentence)
+      clients: [
+        {
+          id: 'claude',
+          label: 'Claude Code',
+          file: '~/.claude.json',
+          detected: true,
+          installed: true,
+          note: null
+        },
+        {
+          id: 'cursor',
+          label: 'Cursor',
+          file: '~/.cursor/mcp.json',
+          detected: true,
+          installed: false,
+          note: sentence
+        }
       ]
     }
     const markup = render(s)
-    expect(markup).toMatch(/<label data-row="skill:codex" data-tone="danger"/)
-    expect(markup).toMatch(/<label data-row="skill:claude" class=/)
-    expect(markup).not.toMatch(/<label data-row="skill:claude" data-tone/)
-    expect(markup).toMatch(/data-row="skill-status"[^>]*data-tone="danger"/)
+    expect(markup).toMatch(/data-row="agent-client:cursor"[^>]*data-tone="danger"/)
+    expect(markup).not.toMatch(/data-row="agent-client:claude"[^>]*data-tone/)
+    expect(markup).toMatch(/data-row="agents-status"[^>]*data-tone="danger"/)
   })
 })
 

@@ -7,6 +7,10 @@ import type { Tab } from '../../shared/types'
 import { MIN_VISIT_GAP_MS, installedMessage, type EngagementRecord } from '../../shared/webApp'
 import type { AppBadge } from '../../shared/appBadge'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+vi.mock('../../shared/nudges', () => ({ UNPROMPTED_NUDGES: true }))
+
 const DOCUMENT_URL = 'https://app.example/'
 const MANIFEST_URL = 'https://app.example/manifest.webmanifest'
 /** Without a manifest `id` the app's id is its start URL. */

@@ -9,6 +9,7 @@ import type {
   AgentMode,
   AgentServerStatus,
   AgentSettings,
+  AgentClientsStatus,
   AgentSkillStatus,
   Folder,
   PageDialog,
@@ -18,7 +19,11 @@ import type {
   Space,
   Tab
 } from '../../shared/types'
-import { emptyAgentServerStatus, emptyAgentSkillStatus } from '../../shared/defaults'
+import {
+  emptyAgentClientsStatus,
+  emptyAgentServerStatus,
+  emptyAgentSkillStatus
+} from '../../shared/defaults'
 import { agentTabProxyId, DEFAULT_APP_PROXY_SETTINGS } from '../../shared/appProxy'
 import { isBlankTabUrl } from '../../shared/url'
 import type { Browser } from '../browser'
@@ -40,6 +45,7 @@ import {
   type AnsweredDialog
 } from '../pageDialogs'
 import type {
+  AgentClientsHost,
   AgentSkillsHost,
   AgentTransport,
   FileChooserAnswer,
@@ -437,6 +443,8 @@ export class AgentService implements SessionStore, McpHandlers {
   private started = false
   /** The Agent Skill's install state, as the host last reported it (`Platform.agentSkills`). */
   private skills: AgentSkillStatus
+  /** Zenium's MCP server in the coding agents' settings, as the host last reported it. */
+  private clients: AgentClientsStatus = emptyAgentClientsStatus()
   private skillRefresh: ReturnType<typeof setTimeout> | null = null
   /** The lease's clock; tests replace it to age a lease without waiting. */
   clock: () => number = () => Date.now()
@@ -498,10 +506,11 @@ export class AgentService implements SessionStore, McpHandlers {
     this.sweeper = setInterval(() => this.sweep(), 60_000)
     this.onSettingsChanged()
     // The skill's once-per-update refresh, off the boot path; the rows show the result.
-    if (this.browser.platform.agentSkills)
+    if (this.browser.platform.agentSkills || this.browser.platform.agentClients)
       this.skillRefresh = setTimeout(() => {
         this.skillRefresh = null
         void this.runSkills((host) => host.status({ sync: true }))
+        void this.runClients((host) => host.status({ sync: true }))
       }, SKILL_REFRESH_DELAY_MS)
   }
 
@@ -672,7 +681,60 @@ export class AgentService implements SessionStore, McpHandlers {
 
   /** Detect the harnesses again and re-read the installed copies. */
   refreshSkill(): Promise<void> {
-    return this.runSkills((host) => host.status())
+    return Promise.all([
+      this.runSkills((host) => host.status()),
+      this.runClients((host) => host.status())
+    ]).then(() => undefined)
+  }
+
+  clientsStatus(): AgentClientsStatus {
+    return this.clients
+  }
+
+  /**
+   * Settings → AI Agents → Coding agents → Set up: the server on (the entries launch the relay,
+   * which needs it), then Zenium's server into every detected agent's settings and the skill
+   * into the shared skills folder and the agents that do not read it.
+   */
+  async setupAgents(): Promise<void> {
+    if (!this.settings.enabled) {
+      this.settings.enabled = true
+      this.browser.state.commit()
+      this.onSettingsChanged()
+    }
+    await Promise.all([
+      this.runSkills((host) => host.install()),
+      this.runClients((host) => host.install())
+    ])
+  }
+
+  /** Undo `setupAgents` everywhere; the server stays as it is. */
+  async removeAgentSetup(): Promise<void> {
+    await Promise.all([
+      this.runSkills((host) => host.uninstall()),
+      this.runClients((host) => host.uninstall())
+    ])
+  }
+
+  private async runClients(
+    operation: (host: AgentClientsHost) => Promise<AgentClientsStatus>
+  ): Promise<void> {
+    const host = this.browser.platform.agentClients
+    if (!host) return
+    try {
+      this.clients = await operation(host)
+    } catch (error) {
+      console.error('[zenium] agent settings host threw:', error)
+      const code = (error as { code?: unknown } | null)?.code
+      this.clients = {
+        ...this.clients,
+        error:
+          typeof code === 'string' && code
+            ? `The coding agents' settings could not be updated (${code})`
+            : "The coding agents' settings could not be updated"
+      }
+    }
+    this.browser.state.commitVolatile()
   }
 
   /**

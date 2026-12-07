@@ -327,6 +327,22 @@ describe('typed and external page addresses', () => {
     expect(f.browser.tabs.tab(site.id)?.url).toBe('https://a.test/')
   })
 
+  it('spends the empty new tab the address was typed into: no stray New Tab stays behind', () => {
+    const f = fixture()
+    openSite(f, 'https://a.test/')
+    const blank = f.browser.tabs.createTab({ url: 'zen://newtab', active: true }, f.win)
+    f.browser.handleCommand(f.win, 'urlbar.submit', {
+      input: 'zenium://settings',
+      newTab: false,
+      tabId: blank.id,
+      background: false
+    })
+    expect(activeTab(f)?.url).toBe('zen://settings')
+    expect(f.browser.tabs.tab(blank.id)).toBeUndefined()
+    expect(f.win.activeSpace().tabIds).not.toContain(blank.id)
+    expect(spaceUrls(f).filter((u) => u === 'zen://settings')).toHaveLength(1)
+  })
+
   it('moves the Settings tab itself when the address is typed into it', () => {
     const f = fixture()
     openSite(f, 'https://a.test/')

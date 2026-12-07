@@ -4222,6 +4222,29 @@ export interface AgentSkillStatus {
   error: string | null
 }
 
+/** One coding agent's settings file and whether Zenium's MCP server is in it (`Platform.agentClients`). */
+export interface AgentClientState {
+  /** `claude`, `codex`, `cursor`, `vscode`, `opencode`, … (`main/agent/mcpClients.ts`). */
+  id: string
+  /** The agent's name as the row's label ("Claude Code"). */
+  label: string
+  /** The settings file as the row shows it (`~/.codex/config.toml`). */
+  file: string
+  /** The agent's own folder exists on this machine. */
+  detected: boolean
+  /** Zenium's `zenium` server entry is in the file. */
+  installed: boolean
+  /** A failure (`Could not …`) or a caution about this agent's entry; null when all is well. */
+  note: string | null
+}
+
+/** Zenium's MCP server across the coding agents' settings files. */
+export interface AgentClientsStatus {
+  clients: AgentClientState[]
+  /** The last operation's first failure, as the status line shows it. */
+  error: string | null
+}
+
 // ---------------------------------------------------------------------------
 // Resource governor (memory / CPU / GPU budgets)
 // ---------------------------------------------------------------------------
@@ -5321,6 +5344,8 @@ export interface UIState {
   agentServer: AgentServerStatus
   /** The `zenium-browser` Agent Skill's install state per harness (`capabilities.agentSkills`). */
   agentSkills: AgentSkillStatus
+  /** Zenium's MCP server in each coding agent's settings (`capabilities.agentSkills` hosts). */
+  agentClients: AgentClientsStatus
   /** Automatic updates: what the browser knows about the latest release and how far it got. */
   updates: UpdateStatus
   /** The password vault: lock state, protection, counts and the last checkup (never secrets). */
@@ -6242,7 +6267,10 @@ export interface Commands {
 
   'compact.toggle': { args: void; result: void }
   /** The chrome's word on a hidden piece it shows or put away (the sidebar unless `edge` says). */
-  'compact.setRevealed': { args: { revealed: boolean; edge?: 'sidebar' | 'toolbar' }; result: void }
+  'compact.setRevealed': {
+    args: { revealed: boolean; edge?: 'sidebar' | 'toolbar' | 'caption' }
+    result: void
+  }
   'compact.toggleSidebarPersistent': { args: void; result: void }
   'compact.setOptions': {
     args: Partial<Pick<CompactModeSettings, 'hideSidebar' | 'hideToolbar'>>
@@ -7472,6 +7500,14 @@ export interface Commands {
   'agent.uninstallSkill': { args: { targets?: string[] }; result: void }
   /** Detect the harnesses again and re-read the installed copies. */
   'agent.refreshSkill': { args: void; result: void }
+  /**
+   * Set up every coding agent found on this computer in one go: the MCP server on, Zenium's
+   * server added to each agent's settings file, the skill in the shared skills folder (and
+   * Claude Code's and VS Code's own, which do not read the shared one).
+   */
+  'agent.setup': { args: void; result: void }
+  /** Undo `agent.setup`: Zenium's entries and skill copies out again, what was there before back. */
+  'agent.removeSetup': { args: void; result: void }
 
   /** Look for a newer release now (Settings → Updates → "Check now"). */
   'updates.check': { args: void; result: void }
@@ -8057,7 +8093,7 @@ export interface Events {
    * The cursor reached (or left) the edge of a hidden piece of chrome: the sidebar's side in
    * compact mode, the top edge for the toolbar; both while the window is fullscreen.
    */
-  'compact.reveal': { revealed: boolean; edge: 'sidebar' | 'toolbar' }
+  'compact.reveal': { revealed: boolean; edge: 'sidebar' | 'toolbar' | 'caption' }
   'theme.open': { spaceId: string }
   'space.new': void
   'tab.startRename': { tabId: string }
@@ -8349,6 +8385,12 @@ export interface ClosedTabEntry {
   index: number
   windowId: string | null
   navigation: NavigationSnapshot | null
+  /**
+   * The split view the tab stood in when it was closed: every pane's tab id in order (the
+   * closed tab's own among them) and the layout. Reopening the tab puts it back beside the
+   * panes still open, as the split was. Absent for a tab that was not in a split.
+   */
+  split?: { tabIds: string[]; layout: SplitLayout }
 }
 
 /**

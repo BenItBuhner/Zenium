@@ -192,9 +192,19 @@ export function SpacePanel({ state, space, isActive, compact }: Props): JSX.Elem
               (lib/tabStrip.ts) walks them all as one; the New Tab button is the strip's next
               control after them. */}
           <div className="flex flex-col">
+            {/* Zen's workspace indicator: the space's name heads its list whether or not it
+                has pinned tabs, so the user always knows which space they are in. */}
+            {pinned.length === 0 && (
+              <SpaceHeader space={space} compact={compact} fallback={false} hasPinned={false} />
+            )}
             {pinned.length > 0 && (
               <>
-                <SpaceHeader space={space} compact={compact} fallback={activePinnedHidden} />
+                <SpaceHeader
+                  space={space}
+                  compact={compact}
+                  fallback={activePinnedHidden}
+                  hasPinned
+                />
                 {!space.pinnedCollapsed && (
                   <div
                     className="relative flex flex-col gap-0.5"
@@ -382,11 +392,14 @@ export function StripRowItem({
 function SpaceHeader({
   space,
   compact,
-  fallback
+  fallback,
+  hasPinned
 }: {
   space: Space
   compact: boolean
   fallback: boolean
+  /** The space has pinned tabs for the header to fold; without, it only names the space. */
+  hasPinned: boolean
 }): JSX.Element {
   const key = `header:${space.id}`
   const tabIndex = useStripTabIndex(key, fallback)
@@ -394,15 +407,24 @@ function SpaceHeader({
     <button
       type="button"
       className="zen-space-header mb-1 flex h-[var(--zen-tab-row)] w-full items-center gap-2 rounded-lg px-2 text-[13px] font-semibold text-[var(--zen-fg)]"
-      data-tooltip={space.pinnedCollapsed ? 'Show pinned tabs' : 'Collapse pinned tabs'}
-      aria-label={`${space.name} pinned tabs`}
-      aria-expanded={!space.pinnedCollapsed}
+      data-tooltip={
+        hasPinned
+          ? space.pinnedCollapsed
+            ? 'Show pinned tabs'
+            : 'Collapse pinned tabs'
+          : undefined
+      }
+      aria-label={hasPinned ? `${space.name} pinned tabs` : space.name}
+      aria-expanded={hasPinned ? !space.pinnedCollapsed : undefined}
       data-strip-item={key}
+      data-space-header-empty={hasPinned ? undefined : ''}
       tabIndex={tabIndex}
       onFocus={stripFocusIn}
       onBlur={stripFocusOut}
       onKeyDown={stripKeyDown}
-      onClick={() => run('space.togglePinnedCollapsed', { spaceId: space.id })}
+      onClick={() => {
+        if (hasPinned) run('space.togglePinnedCollapsed', { spaceId: space.id })
+      }}
       onContextMenu={(e) => {
         e.preventDefault()
         run('space.contextMenu', { spaceId: space.id, ...contextMenuAnchor(e) })
@@ -415,6 +437,7 @@ function SpaceHeader({
         </span>
       )}
       {!compact &&
+        hasPinned &&
         (space.pinnedCollapsed ? (
           <ChevronRight className={V2_TRAILING_GLYPH} />
         ) : (

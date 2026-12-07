@@ -10,6 +10,7 @@
  */
 import type {
   AgentDialogPolicy,
+  AgentClientsStatus,
   AgentSkillStatus,
   AppLinkState,
   AppWindowInfo,
@@ -2736,6 +2737,20 @@ export interface AgentSkillsHost {
 }
 
 /**
+ * The host that adds Zenium's MCP server to each coding agent's own settings file (the
+ * desktop's `main/agent/mcpClients.ts`). Every call settles with the whole status; a failure is
+ * reported in it, never thrown.
+ */
+export interface AgentClientsHost {
+  /** Detect the agents and read what is installed; `sync` also follows a moved executable. */
+  status(options?: { sync?: boolean }): Promise<AgentClientsStatus>
+  /** Add the entry to the named agents, or to every detected one when none are named. */
+  install(ids?: readonly string[]): Promise<AgentClientsStatus>
+  /** Take Zenium's entries out of the named agents (every installed one when none are named). */
+  uninstall(ids?: readonly string[]): Promise<AgentClientsStatus>
+}
+
+/**
  * The host side of automatic updates. The core (`updates.ts`) finds the release, validates the
  * manifest and decides which package applies; the host knows how it was installed and does the
  * platform-specific fetch and install: electron-updater on desktop installs that can be swapped
@@ -3576,6 +3591,8 @@ export interface Platform {
   readonly tasks?: TaskHost
   /** The Agent Skill installer (`capabilities.agentSkills`); hosts without harnesses leave it out. */
   readonly agentSkills?: AgentSkillsHost
+  /** Zenium's MCP server in the coding agents' settings files; hosts without agents leave it out. */
+  readonly agentClients?: AgentClientsHost
   /** Host-backed services; omit for the built-in no-op versions. */
   createGovernor?(browser: Browser): Governor
   createExtensions?(browser: Browser): ExtensionHost

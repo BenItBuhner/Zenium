@@ -9,6 +9,10 @@ import { viewportStore } from '@renderer/lib/formFactor'
 import { BAND_HEIGHT_ONE_LINE } from '@renderer/lib/motion/band'
 import type { BandHost } from '../../band/PageEdgeBand'
 
+// These tests cover the prompts' machinery, which stays in place with the prompts switched
+// off (`shared/nudges.ts`): they run it switched on.
+vi.mock('@shared/nudges', () => ({ UNPROMPTED_NUDGES: true }))
+
 /*
  * The desktop's default-browser surfaces on v2: the page-edge band's state (motion spec §3.4;
  * `content/useDefaultBrowserBand.ts` – the strip under the toolbar before W8-M2) – a page

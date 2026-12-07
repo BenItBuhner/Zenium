@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join } from 'node:path'
+import { displayPath } from './displayPath'
 import type { AgentSkillStatus, AgentSkillTarget } from '../../shared/types'
 import type { AgentSkillsHost, StoreIO } from '../../core/platform'
 import skillMarkdown from '../../../resources/skills/zenium-browser/SKILL.md?raw'
@@ -42,38 +43,61 @@ export interface SkillTargetSpec {
   skillsDir: readonly string[]
   /** The harness is on this machine when any of these directories (under `~`) exists. */
   detect: readonly (readonly string[])[]
+  /** Installed whether or not anything is detected: the shared folder every agent may read. */
+  always?: boolean
 }
 
 /**
- * Targets researched 2026-09-24, first-class OpenCode / Gemini CLI / Copilot rows 2026-10-03.
- * Each named tool gets its own global skills directory; Shared is only `~/.agents/skills`
- * (the open standard's folder, which Codex, Cursor, Gemini CLI, Copilot and OpenCode also
- * read). Detection is the harness's own config folder so Settings can offer a pre-install
- * switch before that tool has been used on this machine.
+ * One skill, installed once where agents look for it (researched 2026-12-06 from each tool's
+ * docs). `~/.agents/skills` is the open standard's shared folder: Codex, Cursor, Gemini CLI,
+ * GitHub Copilot CLI, OpenCode, Windsurf/Devin and others read it, so the skill goes there
+ * always. Two agents do not read it and get a copy in their own folder when they are on this
+ * machine: Claude Code (`~/.claude/skills` only) and VS Code's Copilot agent
+ * (`~/.copilot/skills`). Every copy is the same file, refreshed together.
  */
 export const SKILL_TARGETS: readonly SkillTargetSpec[] = [
-  { id: 'claude', label: 'Claude Code', skillsDir: ['.claude', 'skills'], detect: [['.claude']] },
-  { id: 'cursor', label: 'Cursor', skillsDir: ['.cursor', 'skills'], detect: [['.cursor']] },
-  { id: 'codex', label: 'Codex', skillsDir: ['.codex', 'skills'], detect: [['.codex']] },
-  {
-    id: 'opencode',
-    label: 'OpenCode',
-    skillsDir: ['.config', 'opencode', 'skills'],
-    detect: [['.config', 'opencode']]
-  },
-  { id: 'gemini', label: 'Gemini CLI', skillsDir: ['.gemini', 'skills'], detect: [['.gemini']] },
-  {
-    id: 'copilot',
-    label: 'GitHub Copilot',
-    skillsDir: ['.copilot', 'skills'],
-    detect: [['.copilot']]
-  },
   {
     id: 'agents',
     label: 'Shared skills folder',
     skillsDir: ['.agents', 'skills'],
-    detect: [['.agents']]
+    detect: [['.agents']],
+    always: true
+  },
+  {
+    id: 'claude',
+    label: 'Claude Code',
+    skillsDir: ['.claude', 'skills'],
+    // `~/.claude.json` alone is enough: Claude Code makes `~/.claude/` only once it needs it.
+    detect: [['.claude'], ['.claude.json']]
+  },
+  {
+    id: 'copilot',
+    label: 'VS Code (Copilot)',
+    skillsDir: ['.copilot', 'skills'],
+    detect: [
+      ['.config', 'Code'],
+      ['AppData', 'Roaming', 'Code'],
+      ['Library', 'Application Support', 'Code'],
+      ['.vscode']
+    ]
   }
+]
+
+/**
+ * Folders earlier versions also wrote a copy into, one per agent. Those agents read the shared
+ * folder now, so a copy there would only show the skill twice: an install or an update takes
+ * Zenium's copy out of them (an edited copy stays).
+ */
+export const RETIRED_SKILL_TARGETS: readonly SkillTargetSpec[] = [
+  { id: 'cursor', label: 'Cursor', skillsDir: ['.cursor', 'skills'], detect: [] },
+  { id: 'codex', label: 'Codex', skillsDir: ['.codex', 'skills'], detect: [] },
+  {
+    id: 'opencode',
+    label: 'OpenCode',
+    skillsDir: ['.config', 'opencode', 'skills'],
+    detect: []
+  },
+  { id: 'gemini', label: 'Gemini CLI', skillsDir: ['.gemini', 'skills'], detect: [] }
 ]
 
 interface ManifestFile {
@@ -103,6 +127,8 @@ export interface SkillInstallerOptions {
   /** The skill's files; the shipped ones unless a test brings its own. */
   files?: readonly SkillFile[]
   targets?: readonly SkillTargetSpec[]
+  /** Folders earlier versions wrote to and this one takes its copies out of. */
+  retired?: readonly SkillTargetSpec[]
 }
 
 /** Vite's `?raw` on the main bundle: the skill's text, for the tests that read what ships. */
@@ -141,12 +167,7 @@ export function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
-/** `~/.claude/skills/zenium-browser` for the rows, whatever the OS's separator. */
-export function displayPath(home: string, dir: string): string {
-  const rel = relative(home, dir)
-  if (!rel || rel.startsWith('..')) return dir
-  return `~/${rel.split(sep).join('/')}`
-}
+export { displayPath } from './displayPath'
 
 /** The operation a failure sentence opens with: `Could not install: …`. */
 export type SkillOperation = 'install' | 'remove' | 'refresh'
@@ -243,6 +264,7 @@ export class SkillInstaller implements AgentSkillsHost {
   private readonly io: StoreIO
   private readonly files: readonly SkillFile[]
   private readonly targets: readonly SkillTargetSpec[]
+  private readonly retired: readonly SkillTargetSpec[]
   /** Operations run one after the other: a switch flipped twice must not race itself. */
   private chain: Promise<unknown> = Promise.resolve()
 
@@ -252,6 +274,7 @@ export class SkillInstaller implements AgentSkillsHost {
     this.io = options.io
     this.files = options.files ?? SKILL_FILES
     this.targets = options.targets ?? SKILL_TARGETS
+    this.retired = options.retired ?? (options.targets ? [] : RETIRED_SKILL_TARGETS)
   }
 
   status(options: { sync?: boolean } = {}): Promise<AgentSkillStatus> {
@@ -262,6 +285,7 @@ export class SkillInstaller implements AgentSkillsHost {
       // An update: every installed copy is rewritten once, then the manifest follows.
       const outcome = new Outcome()
       const written: ManifestEntry[] = []
+      await this.retire(manifest)
       for (const entry of manifest.installed) {
         const spec = this.targets.find((t) => t.id === entry.target)
         if (!spec) continue
@@ -282,6 +306,7 @@ export class SkillInstaller implements AgentSkillsHost {
   install(targets?: readonly string[]): Promise<AgentSkillStatus> {
     return this.serial(async () => {
       const manifest = await this.readManifest()
+      await this.retire(manifest)
       const outcome = new Outcome()
       const written: ManifestEntry[] = []
       for (const spec of await this.chosen(targets)) {
@@ -309,10 +334,12 @@ export class SkillInstaller implements AgentSkillsHost {
     return this.serial(async () => {
       const manifest = await this.readManifest()
       const outcome = new Outcome()
-      const wanted = new Set((await this.chosen(targets)).map((t) => t.id))
+      // None named: everything Zenium installed, a retired folder's copy too.
+      const wanted =
+        targets && targets.length ? new Set((await this.chosen(targets)).map((t) => t.id)) : null
       const keep: ManifestEntry[] = []
       for (const entry of manifest.installed) {
-        if (!wanted.has(entry.target)) {
+        if (wanted && !wanted.has(entry.target)) {
           keep.push(entry)
           continue
         }
@@ -341,6 +368,24 @@ export class SkillInstaller implements AgentSkillsHost {
   }
 
   // ---------------------------------------------------------------------------
+
+  /**
+   * Take Zenium's copies out of the folders it no longer writes (`RETIRED_SKILL_TARGETS`), when
+   * they are still as Zenium wrote them; an edited copy stays and leaves the record.
+   */
+  private async retire(manifest: SkillsManifest): Promise<void> {
+    if (!this.retired.length) return
+    const ids = new Set(this.retired.map((t) => t.id))
+    const keep: ManifestEntry[] = []
+    for (const entry of manifest.installed) {
+      if (!ids.has(entry.target) || this.targets.some((t) => t.id === entry.target)) {
+        keep.push(entry)
+        continue
+      }
+      await this.removeSkill(entry).catch(() => undefined)
+    }
+    manifest.installed = keep
+  }
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.chain.then(fn, fn)
@@ -389,7 +434,7 @@ export class SkillInstaller implements AgentSkillsHost {
       return this.targets.filter((t) => set.has(t.id))
     }
     const out: SkillTargetSpec[] = []
-    for (const spec of this.targets) if (await this.detected(spec)) out.push(spec)
+    for (const spec of this.targets) if (spec.always || (await this.detected(spec))) out.push(spec)
     return out
   }
 

@@ -1,3 +1,4 @@
+import { UNPROMPTED_NUDGES } from '@shared/nudges'
 import type { JSX, ReactNode, RefCallback } from 'react'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Layers, Sparkles, Star } from 'lucide-react'
@@ -57,7 +58,8 @@ export function PhoneOnboarding({ state }: { state: UIState }): JSX.Element {
   const steps = useMemo(
     () =>
       phoneSteps({
-        defaultBrowser: state.capabilities.defaultBrowser,
+        // First run never asks for the default browser role (the Settings row offers it).
+        defaultBrowser: UNPROMPTED_NUDGES && state.capabilities.defaultBrowser,
         isDefault: state.defaultBrowser.isDefault
       }),
     [state.capabilities.defaultBrowser, state.defaultBrowser.isDefault]
