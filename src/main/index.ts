@@ -224,7 +224,8 @@ function main(): void {
       regionOverride: regionOverride(switches, process.env),
       // The drives' OS accent where the X server has none (settings-116); a normal launch
       // carries none and the OS's accent stands (Windows, macOS; Linux has none to read).
-      systemAccentOverride: systemAccentOverride(process.argv)
+      systemAccentOverride: systemAccentOverride(process.argv),
+      customUserDataDir: switches.userDataDir !== null ? app.getPath('userData') : null
     })
     // Launched for an app alone (`zenium --app=<url>`, an installed app's launcher): the app's
     // window comes up by itself, as Chrome's does; the browser windows wait for the first thing

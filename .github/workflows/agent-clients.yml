@@ -1,0 +1,73 @@
+name: Agent clients (Linux, Windows)
+
+# Settings → AI Agents → Coding agents adds Zenium's MCP server to each coding agent's own
+# settings file. This job runs that installer against a home folder seeded with realistic
+# settings files, then asks the real agents – Claude Code, Codex, Gemini CLI, OpenCode and
+# GitHub Copilot CLI, installed from npm – whether they see the server and can connect to it,
+# and checks that removing it leaves every file byte for byte as it was
+# (.github/smoke/agent-clients-check.mts).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'src/main/agent/**'
+      - '.github/smoke/agent-clients-check.mts'
+      - '.github/smoke/fixtures/stub-mcp-server.mjs'
+      - '.github/workflows/agent-clients.yml'
+      - 'package.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-clients-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.23.4'
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      # Only the installer's own dependency is needed: no Electron download, no native rebuild.
+      - run: npm ci --ignore-scripts
+      - name: Install the real agent CLIs
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/agents"
+          cd "$RUNNER_TEMP/agents"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund @anthropic-ai/claude-code @openai/codex @google/gemini-cli opencode-ai @github/copilot
+          npm ls --depth=0
+      - name: Seed, install, ask the agents, remove
+        shell: bash
+        run: >
+          node --experimental-strip-types --no-warnings --import ./scripts/ts-imports.mjs
+          .github/smoke/agent-clients-check.mts
+          --home "$RUNNER_TEMP/agent-home"
+          --bin "$RUNNER_TEMP/agents/node_modules/.bin"
+          --out "$RUNNER_TEMP/agent-clients-out"
+      - name: Upload the transcripts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-clients-${{ matrix.os }}
+          path: ${{ runner.temp }}/agent-clients-out
+          retention-days: 1

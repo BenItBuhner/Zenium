@@ -8,7 +8,6 @@ import type { AgentSkillStatus } from '../../../shared/types'
 import {
   SKILL_FILES,
   SKILL_NAME,
-  SKILL_TARGETS,
   SKILLS_MANIFEST,
   SkillInstaller,
   displayPath,
@@ -18,7 +17,8 @@ import {
   shippedSkill,
   stampVersion,
   versionOf,
-  type SkillsManifest
+  type SkillsManifest,
+  type SkillTargetSpec
 } from '../skills'
 
 /**
@@ -271,12 +271,117 @@ describe('the failure sentences', () => {
   })
 })
 
+/**
+ * The installer's mechanics (hashes, rollbacks, edited copies, failures) are proved on the
+ * per-agent folder list earlier versions shipped – seven folders exercise more than the three
+ * of today's list (`SKILL_TARGETS`, tested below under its own name).
+ */
+const PER_AGENT_TARGETS: readonly SkillTargetSpec[] = [
+  { id: 'claude', label: 'Claude Code', skillsDir: ['.claude', 'skills'], detect: [['.claude']] },
+  { id: 'cursor', label: 'Cursor', skillsDir: ['.cursor', 'skills'], detect: [['.cursor']] },
+  { id: 'codex', label: 'Codex', skillsDir: ['.codex', 'skills'], detect: [['.codex']] },
+  {
+    id: 'opencode',
+    label: 'OpenCode',
+    skillsDir: ['.config', 'opencode', 'skills'],
+    detect: [['.config', 'opencode']]
+  },
+  { id: 'gemini', label: 'Gemini CLI', skillsDir: ['.gemini', 'skills'], detect: [['.gemini']] },
+  {
+    id: 'copilot',
+    label: 'GitHub Copilot',
+    skillsDir: ['.copilot', 'skills'],
+    detect: [['.copilot']]
+  },
+  {
+    id: 'agents',
+    label: 'Shared skills folder',
+    skillsDir: ['.agents', 'skills'],
+    detect: [['.agents']]
+  }
+]
+
+describe('one skill where agents look (SKILL_TARGETS)', () => {
+  let root: string
+  let home: string
+  let io: FileStoreIO
+  const make = (): SkillInstaller => new SkillInstaller({ home, version: '0.5.0', io })
+  const at = (...p: string[]): Promise<boolean> =>
+    fs.stat(join(home, ...p, SKILL_NAME, 'SKILL.md')).then(
+      () => true,
+      () => false
+    )
+
+  beforeEach(async () => {
+    root = await fs.mkdtemp(join(tmpdir(), 'zen-skill-one-'))
+    home = join(root, 'home')
+    await fs.mkdir(home, { recursive: true })
+    io = new FileStoreIO(join(root, 'profile', 'zen'))
+  })
+
+  afterEach(async () => {
+    await fs.rm(root, { recursive: true, force: true })
+  })
+
+  it('always installs into the shared ~/.agents/skills, and nowhere else when no agent needs a copy', async () => {
+    await fs.mkdir(join(home, '.codex'))
+    await fs.mkdir(join(home, '.cursor'))
+    const status = await make().install()
+    expect(await at('.agents', 'skills')).toBe(true)
+    // Codex and Cursor read the shared folder: no copy of their own.
+    expect(await at('.codex', 'skills')).toBe(false)
+    expect(await at('.cursor', 'skills')).toBe(false)
+    expect(status.targets.filter((t) => t.installed).map((t) => t.id)).toEqual(['agents'])
+  })
+
+  it('adds a copy for Claude Code and VS Code, which do not read the shared folder', async () => {
+    // Claude Code found by its settings file alone, before it made ~/.claude/.
+    await fs.writeFile(join(home, '.claude.json'), '{}')
+    await fs.mkdir(join(home, '.config', 'Code'), { recursive: true })
+    await make().install()
+    expect(await at('.agents', 'skills')).toBe(true)
+    expect(await at('.claude', 'skills')).toBe(true)
+    expect(await at('.copilot', 'skills')).toBe(true)
+    await make().uninstall()
+    for (const dir of [
+      ['.agents', 'skills'],
+      ['.claude', 'skills'],
+      ['.copilot', 'skills']
+    ])
+      expect(await at(...dir)).toBe(false)
+  })
+
+  it('takes the per-agent copies an earlier version wrote out of the folders that read the shared one', async () => {
+    await fs.mkdir(join(home, '.codex'))
+    await fs.mkdir(join(home, '.cursor'))
+    // An earlier version's install: one copy per agent.
+    await new SkillInstaller({ home, version: '0.4.0', io, targets: PER_AGENT_TARGETS }).install([
+      'codex',
+      'cursor'
+    ])
+    expect(await at('.codex', 'skills')).toBe(true)
+    // An edited copy is the user's and stays.
+    const cursorSkill = join(home, '.cursor', 'skills', SKILL_NAME, 'SKILL.md')
+    await fs.appendFile(cursorSkill, '\nmy note\n')
+    // The update's first start.
+    const status = await make().status({ sync: true })
+    expect(await at('.codex', 'skills')).toBe(false)
+    expect(await at('.cursor', 'skills')).toBe(true)
+    expect(status.targets.map((t) => t.id)).toEqual(['agents', 'claude', 'copilot'])
+    const recorded = JSON.parse(
+      io.readSync(SKILLS_MANIFEST) ?? '{"installed":[]}'
+    ) as SkillsManifest
+    expect(recorded.installed.map((e) => e.target)).toEqual([])
+  })
+})
+
 describe('SkillInstaller', () => {
   let root: string
   let home: string
   let io: RefusingIO
   const version = '0.4.51'
-  const make = (v = version): SkillInstaller => new SkillInstaller({ home, version: v, io })
+  const make = (v = version): SkillInstaller =>
+    new SkillInstaller({ home, version: v, io, targets: PER_AGENT_TARGETS })
   const manifest = async (): Promise<SkillsManifest | null> => {
     const raw = io.readSync(SKILLS_MANIFEST)
     return raw ? (JSON.parse(raw) as SkillsManifest) : null
@@ -310,7 +415,7 @@ describe('SkillInstaller', () => {
     const status = await make().status()
     expect(status.error).toBeNull()
     expect(status.version).toBe(version)
-    expect(status.targets.map((t) => t.id)).toEqual(SKILL_TARGETS.map((t) => t.id))
+    expect(status.targets.map((t) => t.id)).toEqual(PER_AGENT_TARGETS.map((t) => t.id))
     const byId = new Map(status.targets.map((t) => [t.id, t]))
     expect(byId.get('claude')?.detected).toBe(true)
     expect(byId.get('cursor')?.detected).toBe(true)

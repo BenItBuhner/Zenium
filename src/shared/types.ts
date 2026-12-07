@@ -4175,6 +4175,29 @@ export interface AgentSkillStatus {
   error: string | null
 }
 
+/** One coding agent's settings file and whether Zenium's MCP server is in it (`Platform.agentClients`). */
+export interface AgentClientState {
+  /** `claude`, `codex`, `cursor`, `vscode`, `opencode`, … (`main/agent/mcpClients.ts`). */
+  id: string
+  /** The agent's name as the row's label ("Claude Code"). */
+  label: string
+  /** The settings file as the row shows it (`~/.codex/config.toml`). */
+  file: string
+  /** The agent's own folder exists on this machine. */
+  detected: boolean
+  /** Zenium's `zenium` server entry is in the file. */
+  installed: boolean
+  /** A failure (`Could not …`) or a caution about this agent's entry; null when all is well. */
+  note: string | null
+}
+
+/** Zenium's MCP server across the coding agents' settings files. */
+export interface AgentClientsStatus {
+  clients: AgentClientState[]
+  /** The last operation's first failure, as the status line shows it. */
+  error: string | null
+}
+
 // ---------------------------------------------------------------------------
 // Resource governor (memory / CPU / GPU budgets)
 // ---------------------------------------------------------------------------
@@ -5274,6 +5297,8 @@ export interface UIState {
   agentServer: AgentServerStatus
   /** The `zenium-browser` Agent Skill's install state per harness (`capabilities.agentSkills`). */
   agentSkills: AgentSkillStatus
+  /** Zenium's MCP server in each coding agent's settings (`capabilities.agentSkills` hosts). */
+  agentClients: AgentClientsStatus
   /** Automatic updates: what the browser knows about the latest release and how far it got. */
   updates: UpdateStatus
   /** The password vault: lock state, protection, counts and the last checkup (never secrets). */
@@ -7415,6 +7440,14 @@ export interface Commands {
   'agent.uninstallSkill': { args: { targets?: string[] }; result: void }
   /** Detect the harnesses again and re-read the installed copies. */
   'agent.refreshSkill': { args: void; result: void }
+  /**
+   * Set up every coding agent found on this computer in one go: the MCP server on, Zenium's
+   * server added to each agent's settings file, the skill in the shared skills folder (and
+   * Claude Code's and VS Code's own, which do not read the shared one).
+   */
+  'agent.setup': { args: void; result: void }
+  /** Undo `agent.setup`: Zenium's entries and skill copies out again, what was there before back. */
+  'agent.removeSetup': { args: void; result: void }
 
   /** Look for a newer release now (Settings → Updates → "Check now"). */
   'updates.check': { args: void; result: void }
