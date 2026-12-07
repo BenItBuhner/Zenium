@@ -1229,7 +1229,8 @@ export function Urlbar({ state, urlbar, area, phoneEdge, anchor }: Props): JSX.E
           keywordMode: keywordMode !== null,
           // The phone's sheet has no popup stage: its rows are the sheet.
           popupOpen: !phone && results.length > 0 && !popupClosed,
-          atRestText: pageText === null || text === pageText
+          atRestText: pageText === null || text === pageText,
+          unedited: pageText !== null && text === pageText
         })
         switch (intent) {
           case 'exit-keyword':

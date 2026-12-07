@@ -189,7 +189,14 @@ import { sanitizePhoneBar } from '../shared/phoneBar'
 import { sanitizeMenuOrder } from '../shared/menuOrder'
 import { sanitizeHomepage } from '../shared/homepage'
 import { effectiveStartup, sanitizeStartupSettings, type EffectiveStartup } from './startup'
-import { PRIVATE_THEME, captionColors, editedTheme, resolveTheme, rgbToHex } from '../shared/theme'
+import {
+  PRIVATE_THEME,
+  captionColors,
+  editedTheme,
+  resolveTheme,
+  rgbToHex,
+  themeForNewSpace
+} from '../shared/theme'
 import { newId } from '../shared/ids'
 import { sanitizeAppIcon } from '../shared/appIcon'
 import { sanitizeUpdateSettings } from '../shared/updates'
@@ -3147,7 +3154,23 @@ export class Browser {
     if (pageRef) {
       const page = this.pages.pages[pageRef.id]
       if (page.render === 'chrome') {
-        this.pages.open(pageRef.id, pageRef.section, win, tabId ?? null, { query: pageRef.query })
+        // Typed into an empty new tab: that tab only existed to be typed into, and the page has
+        // its own tab, so it goes rather than stay behind as a stray "New Tab" (Chrome navigates
+        // the new tab itself to chrome://settings; the end state is the same one tab).
+        const typedInto = tabId ? this.tabs.tab(tabId) : undefined
+        const spent =
+          typedInto !== undefined &&
+          !newTab &&
+          isEmptyTabUrl(typedInto.url) &&
+          !typedInto.canGoBack &&
+          !typedInto.pinned &&
+          !typedInto.essential &&
+          !typedInto.splitGroupId
+        const opened = this.pages.open(pageRef.id, pageRef.section, win, tabId ?? null, {
+          query: pageRef.query
+        })
+        if (spent && opened && opened !== typedInto.id && this.tabs.tab(typedInto.id))
+          this.tabs.closeTab(typedInto.id, true, win)
         return
       }
       if (tabId && !newTab && this.pages.routeNavigation(tabId, url)) return
@@ -3796,7 +3819,7 @@ export class Browser {
             ? containerId
             : DEFAULT_CONTAINER_ID
         )
-        space.theme = theme
+        space.theme = theme ?? themeForNewSpace(state.model.spaces.map((s) => s.theme))
         state.model.spaces.push(space)
         if (!win.localSpace) tabs.switchSpace(space.id, win)
         state.commit()
@@ -3942,6 +3965,10 @@ export class Browser {
         if (edge === 'toolbar') {
           // Main's cursor tracking alone reads it; nothing in the snapshot changes.
           win.compactToolbarRevealed = revealed
+          return
+        }
+        if (edge === 'caption') {
+          win.captionRevealed = revealed
           return
         }
         if (win.compactSidebarRevealed === revealed) return

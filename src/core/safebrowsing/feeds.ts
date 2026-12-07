@@ -28,7 +28,11 @@ export const SAFE_BROWSING_FEEDS: SafeBrowsingFeed[] = [
   {
     id: 'urlhaus',
     name: 'URLhaus (abuse.ch)',
-    url: 'https://urlhaus.abuse.ch/downloads/hostfile/',
+    // abuse.ch retired its anonymous downloads in 2025 (every `/downloads/` file answers 410
+    // Gone; the API now wants an account's key). malware-filter republishes the whole URLhaus
+    // database – every host ever reported, where `urlhaus-filter` below is the online ones – as
+    // a hosts file twice a day under the same CC0 terms, so the feed keeps its id and its data.
+    url: 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts.txt',
     homepage: 'https://urlhaus.abuse.ch/',
     licence: 'CC0',
     threat: 'malware',

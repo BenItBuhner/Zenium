@@ -1,4 +1,5 @@
 import type { DefaultBrowserRequestSource, UIState } from '@shared/types'
+import { UNPROMPTED_NUDGES } from '@shared/nudges'
 import { cmd, run } from './api'
 import { pushToast } from './ui'
 
@@ -33,6 +34,7 @@ export function shouldShowDefaultBrowserPrompt(
 export function wantsDefaultBrowserBanner(state: UIState): boolean {
   const dismissed = state.settings.defaultBrowserPromptDismissed
   return (
+    UNPROMPTED_NUDGES &&
     state.platform !== 'android' &&
     state.capabilities.defaultBrowser &&
     state.defaultBrowser.isDefault === false &&

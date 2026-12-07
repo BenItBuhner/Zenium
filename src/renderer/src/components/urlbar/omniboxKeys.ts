@@ -25,6 +25,12 @@ export interface EscapeContext {
   popupOpen: boolean
   /** The field holds the text it rests at over this page (its address, or nothing over none). */
   atRestText: boolean
+  /**
+   * The field still holds the page's own address, untouched since the bar opened over it: the
+   * rows under it are only the address's echo, and Zen's floating bar closes on the first Esc
+   * rather than make the user press twice to get back to the page.
+   */
+  unedited?: boolean
 }
 
 /**
@@ -34,6 +40,7 @@ export interface EscapeContext {
  */
 export function escapeIntent(ctx: EscapeContext): EscapeIntent {
   if (ctx.keywordMode) return 'exit-keyword'
+  if (ctx.popupOpen && ctx.unedited && ctx.atRestText) return 'close-bar'
   if (ctx.popupOpen) return 'close-popup'
   if (!ctx.atRestText) return 'revert'
   return 'close-bar'

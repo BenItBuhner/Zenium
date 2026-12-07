@@ -2219,6 +2219,18 @@ export const MEMORY_SAVER_TIERS: ReadonlyArray<{
   }
 ]
 
+/** The Memory Saver radio's value for Automatic sleeping tabs (Resources' mode `auto`). */
+export const MEMORY_SAVER_AUTOMATIC = 'auto'
+
+/** Automatic, first among the Memory Saver options on the desktop: what the browser does by default. */
+export const MEMORY_SAVER_AUTOMATIC_OPTION: RowOption = {
+  value: MEMORY_SAVER_AUTOMATIC,
+  label: 'Automatic (recommended)',
+  // One line, as the tiers' (the radio's descriptions do not wrap): ≤ ~110 characters.
+  description:
+    'Tabs stay awake while memory is free. When it runs low, the tabs you use least sleep first.'
+}
+
 /**
  * The tier radio's options for a stored timeout: Chrome's three, longest first, and a stored
  * value off them – an existing profile's shipped 20 minutes (a fresh desktop profile starts on
@@ -2333,6 +2345,11 @@ function performanceSection({ state, tab, set }: SectionContext): RowGroup[] {
     'unplugged',
     'budgets'
   ]
+  // Automatic sleeping tabs (`core/resources/auto.ts`) run where the desktop's governor does:
+  // on, and never on the Android host, whose governor is a stub and whose unload pass reads the
+  // timer alone.
+  const autoOffered = state.platform !== 'android' && r.enabled
+  const autoSleeps = autoOffered && (r.mode ?? 'auto') === 'auto'
   const sites = [...s.unloadExcludedDomains].sort((a, b) => a.localeCompare(b))
   const currentSite = currentUnloadSite(state, tab)
   const addSite = (raw: string): void => {
@@ -2427,11 +2444,30 @@ function performanceSection({ state, tab, set }: SectionContext): RowGroup[] {
           ...choice({
             id: 'memory-saver-tier',
             label: 'Memory Saver options',
-            keywords: memoryKeywords,
-            value: String(s.unloadTimeoutMinutes),
+            keywords: [...memoryKeywords, 'automatic', 'auto'],
+            // With the desktop's Automatic sleeping tabs running (Resources' mode `auto`), the
+            // fixed timers are not what the browser does – Automatic is the radio's first
+            // option and the checked one, so the page never says "after 4 hours" while the
+            // machine's free memory and the person's habits decide. A tier picks the fixed
+            // timer, and with it Custom; Automatic hands the decision back.
+            value: autoSleeps ? MEMORY_SAVER_AUTOMATIC : String(s.unloadTimeoutMinutes),
             disabled: off,
-            options: memorySaverTierOptions(s.unloadTimeoutMinutes),
-            onChange: (v) => set({ unloadTimeoutMinutes: Number(v) })
+            options: autoOffered
+              ? [
+                  MEMORY_SAVER_AUTOMATIC_OPTION,
+                  // One recommendation on the radio: Automatic's.
+                  ...memorySaverTierOptions(s.unloadTimeoutMinutes).map((o) => ({
+                    ...o,
+                    label: o.label.replace(' (recommended)', '')
+                  }))
+                ]
+              : memorySaverTierOptions(s.unloadTimeoutMinutes),
+            onChange: (v) => {
+              if (v === MEMORY_SAVER_AUTOMATIC) set({ resources: { ...r, mode: 'auto' } })
+              else if (autoOffered)
+                set({ unloadTimeoutMinutes: Number(v), resources: { ...r, mode: 'custom' } })
+              else set({ unloadTimeoutMinutes: Number(v) })
+            }
           }),
           radios: true
         }

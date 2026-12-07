@@ -6220,7 +6220,10 @@ export interface Commands {
 
   'compact.toggle': { args: void; result: void }
   /** The chrome's word on a hidden piece it shows or put away (the sidebar unless `edge` says). */
-  'compact.setRevealed': { args: { revealed: boolean; edge?: 'sidebar' | 'toolbar' }; result: void }
+  'compact.setRevealed': {
+    args: { revealed: boolean; edge?: 'sidebar' | 'toolbar' | 'caption' }
+    result: void
+  }
   'compact.toggleSidebarPersistent': { args: void; result: void }
   'compact.setOptions': {
     args: Partial<Pick<CompactModeSettings, 'hideSidebar' | 'hideToolbar'>>
@@ -8030,7 +8033,7 @@ export interface Events {
    * The cursor reached (or left) the edge of a hidden piece of chrome: the sidebar's side in
    * compact mode, the top edge for the toolbar; both while the window is fullscreen.
    */
-  'compact.reveal': { revealed: boolean; edge: 'sidebar' | 'toolbar' }
+  'compact.reveal': { revealed: boolean; edge: 'sidebar' | 'toolbar' | 'caption' }
   'theme.open': { spaceId: string }
   'space.new': void
   'tab.startRename': { tabId: string }
@@ -8322,6 +8325,12 @@ export interface ClosedTabEntry {
   index: number
   windowId: string | null
   navigation: NavigationSnapshot | null
+  /**
+   * The split view the tab stood in when it was closed: every pane's tab id in order (the
+   * closed tab's own among them) and the layout. Reopening the tab puts it back beside the
+   * panes still open, as the split was. Absent for a tab that was not in a split.
+   */
+  split?: { tabIds: string[]; layout: SplitLayout }
 }
 
 /**

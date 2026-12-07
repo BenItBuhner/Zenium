@@ -38,6 +38,7 @@ import {
   X
 } from 'lucide-react'
 import { internalPageOf } from '@shared/internalPages'
+import { captionOverSidebar, nativeCaption, ownCaption } from '@renderer/lib/caption'
 import type { SearchEngine, Tab, UIState } from '@shared/types'
 import { toolbarPinned, type ToolbarControl } from '@shared/toolbarPins'
 import { defaultSearchEngineOf } from '@shared/search'
@@ -163,11 +164,13 @@ interface Props {
 export function SidebarTop({ state, tab, compact, showToolbar }: Props): JSX.Element {
   const isMac = state.platform === 'darwin'
   const fullscreen = state.window.fullscreen
-  // Linux: Zen draws the window buttons at the top of the sidebar. macOS uses the native
-  // traffic lights, which need left padding instead, and Windows draws native buttons over the
-  // window's top corner, so the row stays clear for them. Mobile hosts have none of these.
-  const overlay = state.capabilities.windowControlsOverlay && !fullscreen
-  const showControls = state.capabilities.windowControls && !overlay && !isMac && !fullscreen
+  // macOS uses the native traffic lights, which need left padding. A Windows or Linux browser
+  // window's buttons never sit in the sidebar: they stand in
+  // the toolbar row or wait at the top edge (`ownCaption`), so the sidebar starts at the top
+  // with no title row, unless they stand over it (`captionOverSidebar`). Mobile hosts have none.
+  const overlay = (nativeCaption(state) || captionOverSidebar(state)) && !fullscreen
+  const showControls =
+    state.capabilities.windowControls && !overlay && !ownCaption(state) && !isMac && !fullscreen
   const reserveTitleRow = showControls || isMac || overlay
   return (
     // A window surface (design language v2 §9.29): the pill and its chips draw in the window family.
