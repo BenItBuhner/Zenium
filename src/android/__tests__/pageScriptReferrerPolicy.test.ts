@@ -88,11 +88,7 @@ describe('the Android page script and the page’s referrer policy', () => {
     })
     link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     expect(wordsAtPageListener).toBe(1)
-    expect(posted[0]).toEqual({
-      type: 'referrerPolicy',
-      next: 'no-referrer',
-      token: '__ZEN_TOKEN__'
-    })
+    expect(posted[0]).toEqual({ type: 'referrerPolicy', next: 'no-referrer', token: '__ZEN_TOKEN__' })
     // The page prevented it: the document's word stands for whatever the page navigates to next.
     expect(posted[1]).toEqual({ type: 'referrerPolicy', next: '', token: '__ZEN_TOKEN__' })
   })

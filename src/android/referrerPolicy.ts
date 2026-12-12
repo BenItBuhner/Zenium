@@ -62,7 +62,8 @@ const LEGACY_META_KEYWORDS: Readonly<Record<string, ReferrerPolicyToken>> = {
 
 /** The word the view is told: the next navigation's policy, or the document's with its origin. */
 export type ReferrerPolicyWord =
-  { next: ReferrerPolicyToken } | { document: ReferrerPolicyToken; origin: string }
+  | { next: ReferrerPolicyToken }
+  | { document: ReferrerPolicyToken; origin: string }
 
 /**
  * Parse a policy token as the spec does: ASCII case-insensitively (an enumerated attribute's
@@ -115,7 +116,9 @@ export function documentMetaPolicy(doc: Document): ReferrerPolicyToken {
 function relNoReferrer(anchor: Element): boolean {
   const rel = anchor.getAttribute('rel')
   if (rel === null) return false
-  return rel.split(/[\t\n\f\r ]+/).some((token) => token.toLowerCase() === 'noreferrer')
+  return rel
+    .split(/[\t\n\f\r ]+/)
+    .some((token) => token.toLowerCase() === 'noreferrer')
 }
 
 /**
