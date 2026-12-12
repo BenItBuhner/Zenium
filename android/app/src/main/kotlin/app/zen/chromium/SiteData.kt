@@ -20,11 +20,6 @@ import java.util.concurrent.Executors
  * The reasoning about the jar's answers is in [CookieJar], which has no Android in it.
  */
 class SiteData {
-    private companion object {
-        /** A host name worth asking the jar about (no scheme, port, path or spaces). */
-        val HOST = Regex("^[a-z0-9.-]{1,253}$")
-    }
-
     private val main = Handler(Looper.getMainLooper())
 
     /** The viewer's jar reads (one `getCookie` per origin, hundreds of them) run here, off the main thread. */
@@ -219,6 +214,9 @@ class SiteData {
     }
 
     companion object {
+        /** A host name worth asking the jar about (no scheme, port, path or spaces). */
+        private val HOST = Regex("^[a-z0-9.-]{1,253}$")
+
         /** The viewer's cap (`SITE_DATA_ORIGIN_CAP` in the core). */
         const val ORIGIN_LIMIT = 1000
 
