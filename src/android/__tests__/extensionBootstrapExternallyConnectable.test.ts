@@ -254,7 +254,12 @@ describe('content bootstrap: the web page’s chrome.runtime for externally conn
     const port = page.connect(SPEAK, { name: 'yss' })
     expect(port.name).toBe('yss')
     const connect = posted.find((m) => m.t === 'connect')
-    expect(connect).toMatchObject({ ep: speakEp, name: 'yss', target: { extensionId: SPEAK }, external: true })
+    expect(connect).toMatchObject({
+      ep: speakEp,
+      name: 'yss',
+      target: { extensionId: SPEAK },
+      external: true
+    })
     const heard: unknown[] = []
     port.onMessage.addListener((m) => heard.push(m))
     fromHost({ t: 'portAccept', portId: connect?.portId, accept: true, ep: speakEp })

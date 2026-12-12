@@ -3,6 +3,15 @@ import type { SiteCookie } from '../../shared/siteInfo'
 import { cookieVerdict, type SiteDataPolicy } from '../../shared/siteData'
 import type { SiteDataHost, SiteDataOriginReading, SiteStorageReading } from '../../core/platform'
 import type { SessionManager } from './sessions'
+import {
+  cookieKey,
+  cookieOfSite,
+  cookieSetUrl,
+  isSignInCookie,
+  readPortableCookie,
+  type PortableCookie
+} from '../../shared/portableCookie'
+import { PRIVATE_CONTAINER_ID } from '../../shared/types'
 
 /**
  * Cookies and storage per site on Electron: every container is a session partition, and
@@ -97,6 +106,94 @@ export class ElectronSiteData implements SiteDataHost {
     const list = await this.sessions.get(containerId).cookies.get({})
     return originReadings(list, probe)
   }
+
+  /** The container's whole jar with values (sign-in sync; never the private partition). */
+  async jarCookies(containerId: string): Promise<PortableCookie[]> {
+    if (containerId === PRIVATE_CONTAINER_ID) return []
+    const list = await this.sessions.get(containerId).cookies.get({})
+    return list.flatMap((c) => {
+      const portable = portableFromElectron(c)
+      return portable ? [portable] : []
+    })
+  }
+
+  /**
+   * `site`'s sign-in cookies become exactly `cookies`: the others of the site removed (its
+   * analytics cookies left alone), these set. A cookie the engine refuses (a `__Host-` rule, an
+   * expired date) is skipped. Flushed, so a crash right after keeps what arrived.
+   */
+  async replaceSiteCookies(
+    containerId: string,
+    site: string,
+    cookies: PortableCookie[]
+  ): Promise<number> {
+    if (containerId === PRIVATE_CONTAINER_ID) return 0
+    const store = this.sessions.get(containerId).cookies
+    const wanted = new Set(cookies.map(cookieKey))
+    const present = await store.get({}).catch((): Cookie[] => [])
+    for (const c of present) {
+      const portable = portableFromElectron(c)
+      if (!portable || !cookieOfSite(portable, site) || !isSignInCookie(portable)) continue
+      if (wanted.has(cookieKey(portable))) continue
+      await store.remove(cookieUrl(c), c.name).catch(() => undefined)
+    }
+    let set = 0
+    for (const c of cookies) {
+      if (!cookieOfSite(c, site)) continue
+      try {
+        await store.set({
+          url: cookieSetUrl(c),
+          name: c.name,
+          value: c.value,
+          // A host-only cookie is set without a domain, or Chromium would widen it.
+          domain: c.hostOnly ? undefined : c.domain,
+          path: c.path || '/',
+          secure: c.secure,
+          httpOnly: c.httpOnly,
+          sameSite: c.sameSite,
+          expirationDate: c.expirationDate
+        })
+        set++
+      } catch {
+        /* refused by the engine */
+      }
+    }
+    await store.flushStore().catch(() => undefined)
+    return set
+  }
+
+  /** Every persistent container's cookie changes, existing sessions and those to come. */
+  watchCookies(listener: () => void): () => void {
+    let live = true
+    const onChanged = (): void => {
+      if (live) listener()
+    }
+    const watched: Session[] = []
+    this.sessions.configure((ses, containerId) => {
+      if (!live || containerId === PRIVATE_CONTAINER_ID) return
+      ses.cookies.on('changed', onChanged)
+      watched.push(ses)
+    })
+    return () => {
+      live = false
+      for (const ses of watched) ses.cookies.off('changed', onChanged)
+    }
+  }
+}
+
+/** An Electron cookie in the portable shape; null for one without a domain or already expired. */
+export function portableFromElectron(c: Cookie): PortableCookie | null {
+  return readPortableCookie({
+    name: c.name,
+    value: c.value,
+    domain: c.domain ?? '',
+    path: c.path ?? '/',
+    secure: c.secure ?? false,
+    httpOnly: c.httpOnly ?? false,
+    sameSite: c.sameSite,
+    expirationDate: c.session ? undefined : c.expirationDate,
+    hostOnly: c.hostOnly
+  })
 }
 
 /**

@@ -48,6 +48,8 @@ import {
   SyncDisconnectForm,
   SyncJoinForm,
   SyncLinkCodeForm,
+  SyncNearbyForm,
+  SyncPairDoorForm,
   SyncMergeForm,
   SyncPassphraseForm
 } from './syncForms'
@@ -126,6 +128,8 @@ function setupGroups(sync: SyncStatus, caps: HostCapabilities): RowGroup[] {
   const choices = sync.accountAvailable || sync.webdavAvailable
   const link: SettingsRow[] = [
     ...(sync.hub?.available ? [linkShowRow(sync)] : []),
+    ...(sync.pairingAvailable?.open ? [nearbyOpenRow()] : []),
+    ...(sync.pairingAvailable?.join ? [nearbyFindRow(sync)] : []),
     ...(sync.webdavAvailable ? [joinRow(sync, caps)] : [])
   ]
   return [
@@ -558,6 +562,7 @@ function connectedGroups(
   // A device that joined another's sync point links further devices from that one; the account
   // links by signing in.
   if (!account && !server?.linkedTo && (sync.hub?.available || server)) link.push(linkShowRow(sync))
+  if (!account && !server?.linkedTo && sync.pairingAvailable?.open) link.push(nearbyOpenRow())
   return [
     { id: 'sync-status', heading: 'Status', rows: status },
     ...(link.length ? [{ id: 'sync-link', heading: SYNC_COPY.linkHeading, rows: link }] : []),
@@ -631,6 +636,50 @@ function linkShowRow(sync: SyncStatus): SettingsRow {
       title: SYNC_COPY.linkShowTitle,
       description: SYNC_COPY.linkShowDescription,
       render: (close) => <SyncLinkCodeForm close={close} />
+    }
+  }
+}
+
+/** Add a nearby device with no code to scan (`SyncPairDoorForm`). */
+function nearbyOpenRow(): SettingsRow {
+  return {
+    kind: 'action',
+    id: 'sync-nearby-open',
+    label: SYNC_COPY.nearbyOpen,
+    description: SYNC_COPY.nearbyOpenHint,
+    keywords: [
+      'nearby',
+      'pair',
+      'wi-fi',
+      'network',
+      'add device',
+      'no qr',
+      'connect another device'
+    ],
+    button: SYNC_COPY.nearbyOpenAction,
+    form: {
+      title: SYNC_COPY.nearbyOpenTitle,
+      description: SYNC_COPY.nearbyOpenDescription,
+      render: (close) => <SyncPairDoorForm close={close} />
+    }
+  }
+}
+
+/** Find a nearby computer and join it (`SyncNearbyForm`). */
+function nearbyFindRow(sync: SyncStatus): SettingsRow {
+  return {
+    kind: 'action',
+    id: 'sync-nearby-find',
+    label: SYNC_COPY.nearbyFind,
+    description: SYNC_COPY.nearbyFindHint,
+    keywords: ['nearby', 'pair', 'wi-fi', 'network', 'find computer', 'join'],
+    button: SYNC_COPY.nearbyFindAction,
+    form: {
+      title: SYNC_COPY.nearbyFindTitle,
+      description: SYNC_COPY.nearbyFindDescription,
+      render: (close) => (
+        <SyncNearbyForm deviceName={sync.deviceName} scope={sync.scope} close={close} />
+      )
     }
   }
 }

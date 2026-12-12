@@ -2,12 +2,14 @@ import type { JSX } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SyncLinkProblem, SyncScope, WebDavSyncCredentials } from '@shared/types'
 import { cmd, run } from '@renderer/lib/api'
+import { browserStore } from '@renderer/lib/browserStore'
 import { qrLayout, qrSymbol, type QrSymbol } from '@renderer/lib/qr'
 import { startQrScan } from '@renderer/lib/qrScan'
 import {
   SYNC_COPY,
   SYNC_PASSPHRASE_MIN,
   clearSyncSetup,
+  joinProblemLine,
   linkProblemLine,
   turnOnSync
 } from '@renderer/lib/syncSetup'
@@ -420,6 +422,173 @@ export function SyncJoinForm({
         disabled={!code.trim()}
         onCancel={close}
         onAction={() => link(code)}
+      />
+    </div>
+  )
+}
+
+/**
+ * Add a nearby device (`core/sync/pairing.ts`): this computer waits for a few minutes; when a
+ * device knocks, the six digits it should also be showing are drawn large, with Allow and
+ * Don't allow. The door's state is the engine's (`SyncStatus.pairing`), so the sheet follows it.
+ */
+export function SyncPairDoorForm({ close }: { close: () => void }): JSX.Element {
+  const door = browserStore.use((s) => s.state?.sync.pairing ?? null)
+  const [failed, setFailed] = useState(false)
+  const relayout = useSheetRelayout()
+  useEffect(() => {
+    let live = true
+    void cmd('sync.openPairing', undefined).then(
+      (result) => live && !result.ok && setFailed(true),
+      () => live && setFailed(true)
+    )
+    return () => {
+      live = false
+      run('sync.closePairing', undefined)
+    }
+  }, [])
+  const state = failed ? 'failed' : (door?.state ?? 'waiting')
+  useEffect(() => relayout(), [state, relayout])
+  const note = (text: string, tone?: 'danger' | 'muted'): JSX.Element => (
+    <p className="zen-sync-link-note" data-tone={tone}>
+      {text}
+    </p>
+  )
+  return (
+    <div
+      className="zen-settings-form zen-sync-link"
+      data-testid="sync-pair-door"
+      data-state={state}
+    >
+      {state === 'failed' && note(SYNC_COPY.nearbyFailedOpen, 'danger')}
+      {state === 'waiting' && note(SYNC_COPY.nearbyWaiting)}
+      {state === 'confirm' && door && (
+        <>
+          {note(SYNC_COPY.nearbyConfirm(door.peerName ?? 'A device'))}
+          {note(SYNC_COPY.nearbyCompare, 'muted')}
+          <PairingDigits code={door.code ?? ''} />
+        </>
+      )}
+      {state === 'sending' && note(SYNC_COPY.nearbySending)}
+      {state === 'done' && note(SYNC_COPY.nearbyPaired)}
+      {state === 'closed' &&
+        note(
+          door?.closedBecause === 'attempts' ? SYNC_COPY.nearbyAttempts : SYNC_COPY.nearbyClosed
+        )}
+      {state === 'confirm' ? (
+        <SheetActions
+          cancel={SYNC_COPY.nearbyDeny}
+          action={SYNC_COPY.nearbyAllow}
+          onCancel={() => run('sync.decidePairing', { allow: false })}
+          onAction={() => run('sync.decidePairing', { allow: true })}
+        />
+      ) : (
+        <SheetActions
+          cancel={SYNC_COPY.close}
+          action={SYNC_COPY.done}
+          busy={state === 'sending'}
+          onCancel={close}
+          onAction={close}
+        />
+      )}
+    </div>
+  )
+}
+
+/** The six digits, large and spaced, for the user to compare across two screens. */
+function PairingDigits({ code }: { code: string }): JSX.Element {
+  return (
+    <p
+      className="zen-sync-pair-code"
+      data-testid="sync-pair-code"
+      aria-label={code.split('').join(' ')}
+      style={{
+        fontSize: '2.25rem',
+        fontWeight: 600,
+        letterSpacing: '0.12em',
+        textAlign: 'center',
+        fontVariantNumeric: 'tabular-nums',
+        margin: '12px 0'
+      }}
+    >
+      {code}
+    </p>
+  )
+}
+
+/**
+ * Find a nearby computer: the search starts as the sheet opens, the computers found are listed
+ * to pick from, then the six digits to compare with the computer's screen while the user
+ * presses Allow there. Every step is the engine's (`SyncStatus.joining`).
+ */
+export function SyncNearbyForm({
+  deviceName,
+  scope,
+  close
+}: {
+  deviceName: string
+  scope: SyncScope
+  close: () => void
+}): JSX.Element {
+  const joining = browserStore.use((s) => s.state?.sync.joining ?? null)
+  const relayout = useSheetRelayout()
+  useEffect(() => {
+    run('sync.findNearby', undefined)
+    return () => run('sync.cancelJoin', undefined)
+  }, [])
+  const state = joining?.state ?? 'searching'
+  useEffect(() => relayout(), [state, joining?.nearby.length, relayout])
+  const peer = joining?.peerName ?? 'your computer'
+  const note = (text: string, tone?: 'danger' | 'muted'): JSX.Element => (
+    <p className="zen-sync-link-note" data-tone={tone}>
+      {text}
+    </p>
+  )
+  return (
+    <div className="zen-settings-form zen-sync-link" data-testid="sync-nearby" data-state={state}>
+      {state === 'searching' && note(SYNC_COPY.nearbySearching)}
+      {state === 'found' && joining && (
+        <>
+          {note(SYNC_COPY.nearbyPick)}
+          <div role="list" className="zen-sync-nearby-list">
+            {joining.nearby.map((door) => (
+              <button
+                key={door.url}
+                type="button"
+                role="listitem"
+                className="zen-v2-button zen-sync-nearby-row"
+                data-testid="sync-nearby-row"
+                style={{ display: 'block', width: '100%', marginBottom: 8, textAlign: 'start' }}
+                onClick={() => run('sync.joinNearby', { url: door.url, deviceName, scope })}
+              >
+                {door.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {state === 'connecting' && note(SYNC_COPY.nearbyConnecting(peer))}
+      {state === 'confirm' && joining && (
+        <>
+          {note(SYNC_COPY.nearbyCheck(peer))}
+          <PairingDigits code={joining.code ?? ''} />
+        </>
+      )}
+      {state === 'linking' && note(SYNC_COPY.nearbyLinking)}
+      {state === 'done' && note(SYNC_COPY.nearbyDone(peer))}
+      {state === 'failed' && joining?.problem && note(joinProblemLine(joining.problem), 'danger')}
+      <SheetActions
+        cancel={state === 'failed' ? SYNC_COPY.nearbySearchAgain : SYNC_COPY.close}
+        action={SYNC_COPY.done}
+        busy={state === 'linking'}
+        onCancel={() => {
+          if (state === 'failed') run('sync.findNearby', undefined)
+          else close()
+        }}
+        onAction={() => {
+          if (state === 'done') clearSyncSetup()
+          close()
+        }}
       />
     </div>
   )

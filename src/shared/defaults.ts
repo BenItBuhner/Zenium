@@ -50,7 +50,8 @@ export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   approvedNames: [],
   defaultMode: 'background',
   allowScripts: false,
-  showCursor: true
+  showCursor: true,
+  signIns: false
 }
 
 export function emptyAgentServerStatus(): AgentServerStatus {

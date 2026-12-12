@@ -1318,6 +1318,7 @@ class Host(override val activity: MainActivity, private val root: FrameLayout, p
             "site.cookies" -> reply(siteData.cookies(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.str("url")))
             "site.storage" -> siteData.storage(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.str("site"), reply)
             "site.clearCookies" -> siteData.clearCookies(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.str("url"), reply)
+            "site.setCookies" -> siteData.setCookies(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.arr("cookies"), reply)
             "site.clearStorage" -> siteData.clearStorage(
                 args.str("containerId", Profiles.DEFAULT_CONTAINER), args.str("site"), args.arr("origins"), reply
             )
@@ -1515,6 +1516,9 @@ class Host(override val activity: MainActivity, private val root: FrameLayout, p
             //     contracts are `SyncFetch` and `SecretStore` in src/core/platform.ts, the callers
             //     src/android/syncFetch.ts and src/android/secrets.ts) ------------------------------
             "sync.fetch" -> syncFetch(args, reply)
+            // --- pairing nearby with no QR code (Nearby.kt; the contract is `SyncPairingHost`) -----
+            "sync.nearbyAddresses" -> reply(Nearby.addresses())
+            "sync.nearbyBrowse" -> Nearby.browse(activity, args.optLong("timeoutMs", 2_500L), reply)
             "sync.fetchAbort" -> reply(syncFetch?.abort(args.str("id")) == true)
             "secrets.get" -> secretsOp(reply) { it.get(args.str("key")) }
             "secrets.set" -> secretsOp(reply) { it.set(args.str("key"), args.str("value")); null }

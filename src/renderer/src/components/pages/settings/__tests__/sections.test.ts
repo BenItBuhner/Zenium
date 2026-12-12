@@ -7790,6 +7790,16 @@ describe('ID-08’s Sync category on a phone', () => {
       accountLinkFailure: null,
       accountSignedOut: false,
       hub: { available: false, running: false, urls: [] },
+      signIns: {
+        canPublish: false,
+        canReceive: false,
+        sites: 0,
+        lastReceivedAt: null,
+        lastReceivedCount: 0
+      },
+      pairing: null,
+      joining: null,
+      pairingAvailable: { open: false, join: false },
       ...patch
     }
   }
@@ -7968,7 +7978,7 @@ describe('ID-08’s Sync category on a phone', () => {
     // The Mods (services pass 15, ID-43): on by default as Chrome's Themes type is a toggle of
     // its own; the row is the label and the switch alone, seated last, after Boosts – the
     // chrome's CSS mods beside the per-site Boosts, Zenium's own types together.
-    expect(scope?.rows.map((r) => r.label).slice(-2)).toEqual(['Boosts', 'Mods'])
+    expect(scope?.rows.map((r) => r.label).slice(-3)).toEqual(['Boosts', 'Mods', 'Sign-ins'])
     const mods = row(model, 'sync-scope:mods')
     if (mods.kind !== 'switch') throw new Error('not a switch')
     expect(mods.checked).toBe(true)
@@ -7997,7 +8007,7 @@ describe('ID-08’s Sync category on a phone', () => {
       // Settings, right before Spaces – not among Zenium's own after Mods, which stay last.
       const labels = scope?.rows.map((r) => r.label) ?? []
       expect(labels.slice(7, 10)).toEqual(['Settings', 'Extensions', 'Spaces'])
-      expect(labels.slice(-2)).toEqual(['Boosts', 'Mods'])
+      expect(labels.slice(-3)).toEqual(['Boosts', 'Mods', 'Sign-ins'])
       expect(labels.indexOf('Extensions')).toBe(labels.indexOf('Settings') + 1)
       expect(labels.indexOf('Spaces')).toBe(labels.indexOf('Extensions') + 1)
       const extensions = row(model, 'sync-scope:extensions')

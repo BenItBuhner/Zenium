@@ -1,6 +1,7 @@
 import type { SiteCookie } from '@shared/siteInfo'
 import type { SiteDataHost, SiteDataOriginReading, SiteStorageReading } from '@core/platform'
 import type { Bridge } from './bridge'
+import { cookieSetUrl, setCookieHeader, type PortableCookie } from '@shared/portableCookie'
 
 /** What Kotlin's `site.cookies` answers for one cookie (see `CookieJar.Classified`). */
 export interface NativeCookie {
@@ -66,6 +67,25 @@ export class AndroidSiteData implements SiteDataHost {
 
   async clearStorage(containerId: string, site: string, origins: string[]): Promise<void> {
     await this.bridge.call('site.clearStorage', { containerId, site, origins })
+  }
+
+  /**
+   * Sign-ins from another device (`core/sync/signIns.ts`): the site's cookies cleared, then each
+   * set from a `Set-Cookie` header (`CookieManager` takes nothing else). The phone cannot list
+   * its jar, so it only ever takes sign-ins in (`jarCookies` stays absent).
+   */
+  async replaceSiteCookies(
+    containerId: string,
+    site: string,
+    cookies: PortableCookie[]
+  ): Promise<number> {
+    await this.clearCookies(containerId, `https://${site}/`)
+    if (!cookies.length) return 0
+    const raw = await this.bridge.call<{ set?: number } | null>('site.setCookies', {
+      containerId,
+      cookies: cookies.map((c) => ({ url: cookieSetUrl(c), header: setCookieHeader(c) }))
+    })
+    return typeof raw?.set === 'number' ? raw.set : 0
   }
 }
 

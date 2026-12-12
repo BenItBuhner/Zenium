@@ -8,6 +8,7 @@ import type {
   SyncLinkResult,
   SyncScope,
   SyncSetupRefusal,
+  SyncJoining,
   SyncStatus,
   SyncTransportKind,
   WebDavErrorKind,
@@ -15,6 +16,7 @@ import type {
   WebDavSyncCredentials,
   WebDavSyncSettings
 } from '../../shared/types'
+import { DEFAULT_CONTAINER_ID } from '../../shared/types'
 import { newId } from '../../shared/ids'
 import {
   HUB_DEFAULT_PORT,
@@ -34,7 +36,20 @@ import { defer, type SyncHost, type SyncPlatformHost, type SyncTransport } from 
 import { fromBase64, toBase64 } from '../credentials/crypto'
 import { isExtensionId } from '../extensions/store'
 import { applyRemote } from './apply'
-import { decryptJson, deriveKey, encryptJson, newSalt } from './crypto'
+import { decryptJson, deriveKey, deriveSubkey, encryptJson, newSalt } from './crypto'
+import {
+  SIGN_INS_KEY_LABEL,
+  emptySignInsState,
+  groupJar,
+  readSignInsDocument,
+  reconcile,
+  settleApplied,
+  signedInSites,
+  type SignInsDocument,
+  type SignInsState,
+  type SiteSignIn
+} from './signIns'
+import { DOOR_OPEN_MS, PairingDoor, findDoors, isPrivateIpv4, joinDoor } from './pairing'
 import {
   collectLocal,
   defaultScope,
@@ -75,8 +90,10 @@ import {
   parseHistoryPageName,
   parseInboxName,
   parseOpenTabsName,
+  parseSignInsName,
   readDocument,
   serializeDocument,
+  signInsName,
   type SyncDocument,
   type SyncDocumentKind
 } from './documents'
@@ -204,6 +221,13 @@ interface Persisted {
    * null until the first link code; forgotten at a disconnect.
    */
   hub?: { enabled: boolean; token: string; port: number } | null
+  /**
+   * Sign-in sync's memory (`signIns.ts`): per site, the fingerprint of its cookies and its time
+   * – never a cookie value. Absent until sign-ins are first turned on; dropped when turned off.
+   */
+  signIns?: SignInsState | null
+  /** Fingerprint of the sign-ins document this device last wrote; null while there is none. */
+  signInsDocHash?: string | null
 }
 
 interface Payload {
@@ -224,6 +248,11 @@ interface PresentExtension {
 }
 
 const PUSH_DEBOUNCE_MS = 4_000
+/**
+ * A cookie change brings a round this long after the FIRST change, however many follow: a page
+ * that rewrites cookies every second must not hold the round off forever, nor run one per write.
+ */
+export const SIGN_IN_PUSH_MS = 6_000
 export const DEFAULT_POLL_MS = 45_000
 const FIRST_SYNC_DELAY_MS = 1_500
 /**
@@ -367,6 +396,22 @@ export class SyncEngine implements SyncHost {
   private hubRunning: { root: string; token: string; port: number; urls: string[] } | null = null
   /** The start or stop in flight: the next `syncHub` waits for it, so they never overlap. */
   private hubChange: Promise<void> = Promise.resolve()
+  /** The other devices' sign-ins documents as last read, by their (reduced) id. */
+  private readonly remoteSignIns = new Map<
+    string,
+    { updatedAt: number; deviceId: string; doc: SignInsDocument }
+  >()
+  /** The sign-ins key derived for the sync key it came from (`SIGN_INS_KEY_LABEL`). */
+  private signInsKey: { from: Uint8Array; key: Uint8Array } | null = null
+  private unwatchCookies: (() => void) | null = null
+  private signInTimer: Timer | null = null
+  private signInsReceived: { at: number | null; count: number } = { at: null, count: 0 }
+  /** This computer's pairing door while open, and after it closed until the chrome dismisses it. */
+  private door: PairingDoor | null = null
+  private doorTimer: Timer | null = null
+  /** This device joining a nearby computer (`SyncStatus.joining`) and what cancels it. */
+  private joining: SyncJoining | null = null
+  private joinController: AbortController | null = null
 
   constructor(
     private readonly browser: Browser,
@@ -508,6 +553,19 @@ export class SyncEngine implements SyncHost {
         available: Boolean(this.host.hub),
         running: this.hubRunning !== null,
         urls: this.hubRunning?.urls ?? []
+      },
+      signIns: {
+        canPublish: Boolean(this.browser.platform.siteData?.jarCookies),
+        canReceive: Boolean(this.browser.platform.siteData?.replaceSiteCookies),
+        sites: this.data.signIns ? signedInSites(this.data.signIns) : 0,
+        lastReceivedAt: this.signInsReceived.at,
+        lastReceivedCount: this.signInsReceived.count
+      },
+      pairing: this.door ? this.door.view() : null,
+      joining: this.joining,
+      pairingAvailable: {
+        open: Boolean(this.host.pairing?.open && this.host.hub),
+        join: Boolean(this.host.pairing && this.host.fetch && this.webdavAvailable())
       }
     }
   }
@@ -1177,6 +1235,7 @@ export class SyncEngine implements SyncHost {
     // History turned on: what this device visited since it last published goes out (the backlog
     // again, from where it left off). Off: nothing is taken back from the folder.
     if (this.data.scope.history && !before.history && this.data.enabled) this.startSeed(Date.now())
+    if (this.data.scope.signIns !== before.signIns) this.watchSignIns()
     this.persist()
     this.browser.state.commitVolatile()
     this.schedulePush()
@@ -1296,8 +1355,12 @@ export class SyncEngine implements SyncHost {
       devices: [],
       history: { ...initialHistoryState(), seq: this.data.history.seq },
       openTabsHash: null,
-      hub: null
+      hub: null,
+      signIns: null,
+      signInsDocHash: null
     }
+    this.remoteSignIns.clear()
+    this.closePairing()
     void this.syncHub()
     delete this.data.unappliedExtensions
     delete this.data.declinedExtensions
@@ -1474,6 +1537,7 @@ export class SyncEngine implements SyncHost {
       }, pollMs)
     }
     this.firstSyncTimer = setTimeout(() => void this.syncNow(), FIRST_SYNC_DELAY_MS)
+    this.watchSignIns()
     void this.syncHub()
     this.folderName = null
     const folder = this.data.folder
@@ -1497,6 +1561,8 @@ export class SyncEngine implements SyncHost {
   private stopTransport(): void {
     this.unwatch?.()
     this.unwatch = null
+    this.unwatchCookies?.()
+    this.unwatchCookies = null
     this.transport = null
     this.stopTimers()
   }
@@ -1509,6 +1575,8 @@ export class SyncEngine implements SyncHost {
     this.pushTimer = null
     if (this.firstSyncTimer) clearTimeout(this.firstSyncTimer)
     this.firstSyncTimer = null
+    if (this.signInTimer) clearTimeout(this.signInTimer)
+    this.signInTimer = null
   }
 
   /**
@@ -1908,6 +1976,7 @@ export class SyncEngine implements SyncHost {
       await this.syncHistory(this.transport, this.key, names, now)
       await this.syncOpenTabs(this.transport, this.key, names, now)
       await this.syncInbox(this.transport, this.key, names, now)
+      await this.syncSignIns(this.transport, this.key, names, now)
       this.data.lastSyncAt = now
       this.folderLost = false
       this.authRefused = false
@@ -2165,6 +2234,326 @@ export class SyncEngine implements SyncHost {
   }
 
   // ---------------------------------------------------------------------------
+  // Sign-ins (`signIns.ts`)
+  // ---------------------------------------------------------------------------
+
+  /** Follow the jar's changes while sign-ins sync here; stop when they do not. */
+  private watchSignIns(): void {
+    this.unwatchCookies?.()
+    this.unwatchCookies = null
+    const siteData = this.browser.platform.siteData
+    if (
+      !this.data.enabled ||
+      !this.data.scope.signIns ||
+      !this.transport ||
+      !siteData?.watchCookies
+    )
+      return
+    this.unwatchCookies = siteData.watchCookies(() => {
+      if (this.applying || this.signInTimer || !this.data.enabled || this.data.pendingMerge) return
+      if (this.authRefused || this.accountSignedOut) return
+      this.signInTimer = setTimeout(() => {
+        this.signInTimer = null
+        void this.syncNow()
+      }, SIGN_IN_PUSH_MS)
+    })
+  }
+
+  /** The containers whose sign-ins travel: the default one and the user's (never private). */
+  private signInContainers(): string[] {
+    const ids = new Set<string>([DEFAULT_CONTAINER_ID])
+    for (const c of this.browser.state.model.containers ?? []) ids.add(c.id)
+    return [...ids]
+  }
+
+  private async readJar(
+    containers: readonly string[],
+    now: number
+  ): Promise<Map<string, SiteSignIn> | null> {
+    const siteData = this.browser.platform.siteData
+    if (!siteData?.jarCookies) return null
+    const out = new Map<string, SiteSignIn>()
+    for (const id of containers) {
+      const jar = await siteData.jarCookies(id)
+      for (const [key, entry] of groupJar(id, jar, now)) out.set(key, entry)
+    }
+    return out
+  }
+
+  private async signInsSubkey(key: Uint8Array): Promise<Uint8Array> {
+    if (this.signInsKey && this.signInsKey.from === key) return this.signInsKey.key
+    const derived = await deriveSubkey(key, SIGN_INS_KEY_LABEL)
+    this.signInsKey = { from: key, key: derived }
+    return derived
+  }
+
+  /**
+   * One round of sign-ins: the peers' documents read when they changed, this device's jar
+   * read, the newest copy of each site applied here, and this device's document rewritten when
+   * it changed. Off: this device's document leaves the folder and nothing is taken in.
+   */
+  private async syncSignIns(
+    transport: SyncTransport,
+    key: Uint8Array,
+    names: string[],
+    now: number
+  ): Promise<void> {
+    const own = signInsName(this.data.deviceId)
+    const siteData = this.browser.platform.siteData
+    if (!this.data.scope.signIns) {
+      if (this.data.signIns || this.data.signInsDocHash) {
+        if (names.includes(own)) await transport.remove(own)
+        this.data.signIns = null
+        this.data.signInsDocHash = null
+      }
+      this.remoteSignIns.clear()
+      return
+    }
+    const canRead = Boolean(siteData?.jarCookies)
+    const canApply = Boolean(siteData?.replaceSiteCookies)
+    if (!siteData || (!canRead && !canApply)) return
+    const subkey = await this.signInsSubkey(key)
+    const seen = new Set<string>()
+    for (const name of names) {
+      const dev = parseSignInsName(name)
+      if (!dev || ownsName(this.data.deviceId, dev)) continue
+      seen.add(dev)
+      const document = await readDocument(transport, name)
+      if (!document || document.kind !== 'sign-ins') continue
+      const prev = this.remoteSignIns.get(dev)
+      if (prev && prev.updatedAt === document.updatedAt) continue
+      try {
+        const doc = readSignInsDocument(await decryptJson(subkey, document.envelope), now)
+        if (doc)
+          this.remoteSignIns.set(dev, {
+            updatedAt: document.updatedAt,
+            deviceId: document.deviceId,
+            doc
+          })
+      } catch {
+        this.lastError = `Could not decrypt sign-ins from "${document.deviceName}" (different passphrase?)`
+      }
+    }
+    for (const dev of [...this.remoteSignIns.keys()])
+      if (!seen.has(dev)) this.remoteSignIns.delete(dev)
+
+    const containers = this.signInContainers()
+    let local: Map<string, SiteSignIn> | null = null
+    try {
+      local = await this.readJar(containers, now)
+    } catch {
+      // A jar that cannot be read this round publishes nothing new and takes nothing in: a
+      // half-read jar would look like sign-outs.
+      return
+    }
+    const result = reconcile({
+      local,
+      state: this.data.signIns ?? emptySignInsState(),
+      remotes: [...this.remoteSignIns.values()],
+      containers: new Set(containers),
+      canApply,
+      now
+    })
+    let state = result.state
+    if (result.apply.length && siteData.replaceSiteCookies) {
+      for (const entry of result.apply) {
+        await siteData.replaceSiteCookies(entry.container, entry.site, entry.cookies).catch(() => 0)
+      }
+      let after: Map<string, SiteSignIn> | null = null
+      try {
+        after = await this.readJar(containers, now)
+      } catch {
+        after = null
+      }
+      state = settleApplied(state, result.apply, after)
+      this.signInsReceived = {
+        at: now,
+        count: result.apply.filter((a) => a.cookies.length > 0).length
+      }
+    }
+    this.data.signIns = state
+    if (result.publish) {
+      const hash = hashData(result.publish)
+      if (hash !== this.data.signInsDocHash || !names.includes(own)) {
+        const doc: SyncDocument = {
+          kind: 'sign-ins',
+          deviceId: this.data.deviceId,
+          deviceName: this.data.deviceName,
+          updatedAt: now,
+          envelope: await encryptJson(subkey, this.data.salt ?? newSalt(), result.publish)
+        }
+        await transport.write(own, serializeDocument(doc))
+        this.data.signInsDocHash = hash
+      }
+    }
+  }
+
+  /** A key of its own under `label`, from the sync key; null while sync is off. */
+  async subkey(label: string): Promise<Uint8Array | null> {
+    if (!this.data.enabled || !this.key) return null
+    return deriveSubkey(this.key, label)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pairing nearby, no QR code (`pairing.ts`)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Open this computer's door for a few minutes. Sync is turned on first when it is off, and a
+   * link code made, exactly as for the QR code: the door hands that code over once the user
+   * allows a device whose six digits match.
+   */
+  async openPairing(win: ZenWindow): Promise<{ ok: boolean }> {
+    const pairing = this.host.pairing
+    if (!pairing?.open) return { ok: false }
+    const first = await this.linkCode(win)
+    if (!first.ok) return { ok: false }
+    this.closePairing()
+    const door = new PairingDoor({
+      name: this.data.deviceName,
+      linkCode: async () => {
+        const code = await this.linkCode(win)
+        return code.ok ? code.code : null
+      },
+      onChange: (view) => {
+        if (view.state === 'done' || view.state === 'closed') this.shutDoor(door)
+        this.browser.state.commitVolatile()
+      }
+    })
+    this.door = door
+    try {
+      await pairing.open(this.data.deviceName, (call, body) => door.handle(call, body))
+    } catch (error) {
+      console.warn('[zen] sync: the pairing door did not open:', error)
+      if (this.door === door) this.door = null
+      this.browser.state.commitVolatile()
+      return { ok: false }
+    }
+    this.doorTimer = setTimeout(() => door.close('timeout'), DOOR_OPEN_MS + 250)
+    this.browser.state.commitVolatile()
+    return { ok: true }
+  }
+
+  /** The user's answer for the device waiting at the door. */
+  async decidePairing(allow: boolean): Promise<void> {
+    await this.door?.decide(allow)
+    this.browser.state.commitVolatile()
+  }
+
+  /** Close the door (if open) and forget it. */
+  closePairing(): void {
+    const door = this.door
+    if (!door) return
+    this.door = null
+    door.close('user')
+    this.shutDoor(door)
+    this.browser.state.commitVolatile()
+  }
+
+  /** The door's network side stops (the view stays for the chrome until `closePairing`). */
+  private shutDoor(door: PairingDoor): void {
+    if (this.doorTimer) clearTimeout(this.doorTimer)
+    this.doorTimer = null
+    // The answer that closed the door (the sealed code) is still on its way out: the server
+    // stops on the next turn, gracefully, so that answer is delivered.
+    void door
+    setTimeout(() => void this.host.pairing?.close?.().catch(() => undefined), 0)
+  }
+
+  private setJoining(joining: SyncJoining | null): void {
+    this.joining = joining
+    this.browser.state.commitVolatile()
+  }
+
+  /** Look for computers with an open door on this device's network. */
+  async findNearby(): Promise<void> {
+    const pairing = this.host.pairing
+    const fetch = this.host.fetch
+    this.cancelJoin()
+    const base: SyncJoining = {
+      state: 'searching',
+      nearby: [],
+      peerName: null,
+      code: null,
+      problem: null
+    }
+    if (!pairing || !fetch) {
+      this.setJoining({ ...base, state: 'failed', problem: 'unavailable' })
+      return
+    }
+    const controller = new AbortController()
+    this.joinController = controller
+    this.setJoining(base)
+    const addresses = await pairing.addresses().catch((): string[] => [])
+    const doors = await findDoors({
+      fetch,
+      addresses,
+      browse: pairing.browse ? () => pairing.browse!(2_500) : undefined,
+      signal: controller.signal
+    })
+    if (controller.signal.aborted || this.joinController !== controller) return
+    this.joinController = null
+    this.setJoining(
+      doors.length
+        ? { ...base, state: 'found', nearby: doors }
+        : { ...base, state: 'failed', problem: 'none-found' }
+    )
+  }
+
+  /** Pair with the computer at `url` and join its sync, as a link code would. */
+  async joinNearby(
+    url: string,
+    deviceName: string,
+    scope: SyncScope,
+    win: ZenWindow
+  ): Promise<void> {
+    const fetch = this.host.fetch
+    const nearby = this.joining?.nearby ?? []
+    const peerName = nearby.find((d) => d.url === url)?.name ?? null
+    this.cancelJoin()
+    const base: SyncJoining = { state: 'connecting', nearby, peerName, code: null, problem: null }
+    const m = /^http:\/\/(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/.exec(url)
+    if (!fetch || !m || !isPrivateIpv4(m[1]!)) {
+      this.setJoining({ ...base, state: 'failed', problem: fetch ? 'unreachable' : 'unavailable' })
+      return
+    }
+    const controller = new AbortController()
+    this.joinController = controller
+    this.setJoining(base)
+    const result = await joinDoor({
+      url,
+      name: deviceName.trim() || this.data.deviceName,
+      fetch,
+      signal: controller.signal,
+      onCode: (code) => {
+        if (this.joinController === controller) this.setJoining({ ...base, state: 'confirm', code })
+      }
+    })
+    if (controller.signal.aborted || this.joinController !== controller) return
+    if (!result.ok) {
+      this.joinController = null
+      if (result.problem === 'cancelled') this.setJoining(null)
+      else this.setJoining({ ...base, state: 'failed', problem: result.problem })
+      return
+    }
+    this.setJoining({ ...base, state: 'linking' })
+    const linked = await this.link(result.linkCode, deviceName, scope, win)
+    if (this.joinController !== controller) return
+    this.joinController = null
+    this.setJoining(
+      linked.ok
+        ? { ...base, state: 'done', peerName: linked.name || peerName }
+        : { ...base, state: 'failed', problem: 'link-failed' }
+    )
+  }
+
+  cancelJoin(): void {
+    this.joinController?.abort()
+    this.joinController = null
+    if (this.joining) this.setJoining(null)
+  }
+
+  // ---------------------------------------------------------------------------
   // Send to your devices (ID-27)
   // ---------------------------------------------------------------------------
 
@@ -2278,9 +2667,11 @@ export class SyncEngine implements SyncHost {
       const page = parseHistoryPageName(name)
       const tabs = parseOpenTabsName(name)
       const inbox = parseInboxName(name)
+      const signIns = parseSignInsName(name)
       if (
         (page && ownsName(id, page.deviceId)) ||
         (tabs && ownsName(id, tabs)) ||
+        (signIns && ownsName(id, signIns)) ||
         (inbox && ownsName(id, inbox.targetId))
       )
         await transport.remove(name)

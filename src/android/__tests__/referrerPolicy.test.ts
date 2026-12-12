@@ -91,15 +91,18 @@ describe('documentMetaPolicy', () => {
 describe('anchorReferrerPolicy', () => {
   it('puts rel=noreferrer over the attribute over the document, and an unknown attribute defers', () => {
     expect(anchorReferrerPolicy(anchor({ href: '#a' }), 'same-origin')).toBe('same-origin')
-    expect(anchorReferrerPolicy(anchor({ href: '#a', referrerpolicy: 'Origin' }), 'same-origin')).toBe(
-      'origin'
-    )
     expect(
-      anchorReferrerPolicy(anchor({ href: '#a', referrerpolicy: 'unsafe-url', rel: 'nofollow NoReferrer' }), '')
+      anchorReferrerPolicy(anchor({ href: '#a', referrerpolicy: 'Origin' }), 'same-origin')
+    ).toBe('origin')
+    expect(
+      anchorReferrerPolicy(
+        anchor({ href: '#a', referrerpolicy: 'unsafe-url', rel: 'nofollow NoReferrer' }),
+        ''
+      )
     ).toBe('no-referrer')
-    expect(anchorReferrerPolicy(anchor({ href: '#a', referrerpolicy: 'bogus' }), 'strict-origin')).toBe(
-      'strict-origin'
-    )
+    expect(
+      anchorReferrerPolicy(anchor({ href: '#a', referrerpolicy: 'bogus' }), 'strict-origin')
+    ).toBe('strict-origin')
     expect(anchorReferrerPolicy(anchor({ href: '#a', referrerpolicy: '' }), 'no-referrer')).toBe(
       'no-referrer'
     )
@@ -131,12 +134,20 @@ describe('navigatingAnchorOf', () => {
       return seen
     }
     expect(navigatingAnchorOf(click(inner), document)).toBe(plain)
-    expect(navigatingAnchorOf(click(anchor({ href: '#b', target: '_SELF' })), document)).not.toBeNull()
-    expect(navigatingAnchorOf(click(anchor({ href: '#b', target: '_top' })), document)).not.toBeNull()
+    expect(
+      navigatingAnchorOf(click(anchor({ href: '#b', target: '_SELF' })), document)
+    ).not.toBeNull()
+    expect(
+      navigatingAnchorOf(click(anchor({ href: '#b', target: '_top' })), document)
+    ).not.toBeNull()
     // The keywords are matched whole: `" _self "` names a new window.
-    expect(navigatingAnchorOf(click(anchor({ href: '#b', target: ' _self ' })), document)).toBeNull()
+    expect(
+      navigatingAnchorOf(click(anchor({ href: '#b', target: ' _self ' })), document)
+    ).toBeNull()
     expect(navigatingAnchorOf(click(anchor({ href: '#b', target: '_blank' })), document)).toBeNull()
-    expect(navigatingAnchorOf(click(anchor({ href: '#b', target: 'sidebar' })), document)).toBeNull()
+    expect(
+      navigatingAnchorOf(click(anchor({ href: '#b', target: 'sidebar' })), document)
+    ).toBeNull()
     expect(navigatingAnchorOf(click(anchor({ href: '#b', download: '' })), document)).toBeNull()
     expect(navigatingAnchorOf(click(anchor({ name: 'no-href' })), document)).toBeNull()
     const button = document.createElement('button')
@@ -210,7 +221,9 @@ describe('installReferrerPolicyReporter', () => {
     expect(seenAt).toEqual(['page:1'])
     expect(words).toEqual([{ next: 'unsafe-url' }, { next: 'same-origin' }])
     words.length = 0
-    anchor({ href: '#b', rel: 'noreferrer' }).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    anchor({ href: '#b', rel: 'noreferrer' }).dispatchEvent(
+      new MouseEvent('click', { bubbles: true })
+    )
     anchor({ href: '#c' }).dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(words).toEqual([{ next: 'no-referrer' }, { next: 'same-origin' }])
     words.length = 0

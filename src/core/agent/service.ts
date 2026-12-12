@@ -104,6 +104,7 @@ import {
   agentInstructions,
   type ToolContext
 } from './tools'
+import { SIGN_INS_DISABLED } from './signInTool'
 import {
   describeIdle,
   FOREGROUND_LEASE_MS,
@@ -1527,9 +1528,10 @@ export class AgentService implements SessionStore, McpHandlers {
   listTools(session: McpSession): ToolDefinition[] {
     void session
     const allow = this.settings.allowScripts
-    return AGENT_TOOLS.filter((t) => (allow || !t.scripting) && this.hostHas(t)).map(
-      (t) => t.definition
-    )
+    const signIns = this.settings.signIns
+    return AGENT_TOOLS.filter(
+      (t) => (allow || !t.scripting) && (signIns || !t.signIns) && this.hostHas(t)
+    ).map((t) => t.definition)
   }
 
   private hostHas(tool: (typeof AGENT_TOOLS)[number]): boolean {
@@ -1553,6 +1555,7 @@ export class AgentService implements SessionStore, McpHandlers {
     if (!tool || !this.hostHas(tool)) return Promise.resolve(textError(`Unknown tool ${name}`))
     if (tool.scripting && !this.settings.allowScripts)
       return Promise.resolve(textError(SCRIPTING_DISABLED))
+    if (tool.signIns && !this.settings.signIns) return Promise.resolve(textError(SIGN_INS_DISABLED))
     if (this.needsName(s) && !UNCLAIMED_TOOLS.has(name))
       return Promise.resolve(textError(NAME_YOURSELF))
     s.calls++

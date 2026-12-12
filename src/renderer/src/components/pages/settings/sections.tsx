@@ -5144,6 +5144,16 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
             'Off by default. Lets an agent run arbitrary script in the pages it drives, including sites you are signed in to.',
           checked: a.allowScripts,
           onChange: (v) => setAgents({ allowScripts: v })
+        },
+        {
+          kind: 'switch',
+          id: 'agent-sign-ins',
+          label: 'Let agents move sign-ins',
+          description:
+            'Off by default. Lets an agent carry a site sign-in to another of your browsers, sealed so only your devices can open it. The agent never sees your cookies, and you are told each time.',
+          keywords: ['cookies', 'sign in', 'login', 'session', 'transfer'],
+          checked: a.signIns,
+          onChange: (v) => setAgents({ signIns: v })
         }
       ]
     },

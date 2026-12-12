@@ -125,6 +125,8 @@ export function device(
     extensions?: Platform['createExtensions']
     /** This computer's sync point for linked devices (`SyncHubHost`); absent for a host without one. */
     hub?: SyncHubHost
+    /** The host's cookie jars (sign-in sync); absent for a host without one. */
+    siteData?: Platform['siteData']
   } = {}
 ): Device {
   const transports: HarnessTransport[] = []
@@ -199,6 +201,7 @@ export function device(
     },
     sync: host,
     ...(options.secrets ? { secrets: options.secrets } : {}),
+    ...(options.siteData ? { siteData: options.siteData } : {}),
     ...(options.extensions ? { createExtensions: options.extensions } : {}),
     readabilitySource: () => null,
     ...(webNotifications ? { webNotifications } : {})

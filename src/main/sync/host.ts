@@ -3,7 +3,14 @@ import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
-import type { SyncFetch, SyncHubHost, SyncPlatformHost, SyncTransport } from '../../core/platform'
+import type {
+  SyncFetch,
+  SyncHubHost,
+  SyncPairingHost,
+  SyncPlatformHost,
+  SyncTransport
+} from '../../core/platform'
+import type { NearbyDoor, PairResponse } from '../../core/sync/pairing'
 import type { SyncDeviceKind } from '../../shared/types'
 import type { ZenWindow } from '../../core/window'
 import { WebDavError } from '../../core/sync/webdav'
@@ -11,6 +18,8 @@ import type { ElectronWindow } from '../platform/window'
 import { nodeScrypt } from './scrypt'
 import { FolderTransport } from './transport'
 import { localAddresses, startHub, type HubRunning } from './hub'
+import { browse, startResponder, type Responder } from './mdns'
+import { startPairServer, type PairServer } from './pairServer'
 
 export { nodeScrypt }
 
@@ -97,6 +106,41 @@ export class ElectronSyncHost implements SyncPlatformHost {
 
   /** This computer as the home sync point for linked devices (`hub.ts`). */
   readonly hub: SyncHubHost = new ElectronSyncHub()
+
+  /** The no-QR pairing door (`pairServer.ts`, announced by `mdns.ts`) and the search for others. */
+  readonly pairing: SyncPairingHost = new ElectronPairing()
+}
+
+export class ElectronPairing implements SyncPairingHost {
+  private server: PairServer | null = null
+  private responder: Responder | null = null
+
+  async open(
+    name: string,
+    handler: (call: string, body: string) => Promise<PairResponse>
+  ): Promise<{ port: number }> {
+    await this.close()
+    this.server = await startPairServer(handler)
+    const port = this.server.port
+    this.responder = startResponder(() => ({ name, port, addresses: localAddresses() }))
+    return { port }
+  }
+
+  async close(): Promise<void> {
+    this.responder?.stop()
+    this.responder = null
+    const server = this.server
+    this.server = null
+    await server?.stop()
+  }
+
+  async addresses(): Promise<string[]> {
+    return localAddresses()
+  }
+
+  browse(timeoutMs: number): Promise<NearbyDoor[]> {
+    return browse(timeoutMs)
+  }
 }
 
 class ElectronSyncHub implements SyncHubHost {

@@ -151,7 +151,17 @@ function sync(enabled: boolean, openTabs = true): UIState['sync'] {
     accountLink: null,
     accountLinkFailure: null,
     accountSignedOut: false,
-    hub: { available: false, running: false, urls: [] }
+    hub: { available: false, running: false, urls: [] },
+    signIns: {
+      canPublish: false,
+      canReceive: false,
+      sites: 0,
+      lastReceivedAt: null,
+      lastReceivedCount: 0
+    },
+    pairing: null,
+    joining: null,
+    pairingAvailable: { open: false, join: false }
   } as UIState['sync']
 }
 
