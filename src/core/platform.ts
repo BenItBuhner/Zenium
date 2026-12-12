@@ -667,6 +667,10 @@ export type AgentInputEvent =
       button: 'left' | 'right' | 'middle'
       clickCount: number
       modifiers: InputModifier[]
+      /** How long the button stays down, ms (a person's press is 50–110 ms). Default: none. */
+      holdMs?: number
+      /** Gap between the clicks of a double click, ms. Default: none. */
+      gapMs?: number
     }
   | { type: 'key'; key: string; modifiers: InputModifier[] }
   | { type: 'text'; text: string }
@@ -1236,6 +1240,12 @@ export interface TabView {
    * a person's input would: `isTrusted`, user activation, pop-ups and autoplay allowed.
    */
   sendInput?(event: AgentInputEvent): Promise<void>
+  /**
+   * What the host's real input is: a mouse (the pointer travels and hovers on the way, so the
+   * agent's moves are played as a path) or touch (a finger lands where it taps; no travel is
+   * sent). Default: mouse.
+   */
+  readonly inputPointer?: 'mouse' | 'touch'
   /**
    * Whether the page's renderer takes real input yet: it has presented its first frame, or its
    * document is one the engine never holds back. Chromium defers a new http(s) page's commits

@@ -7,9 +7,11 @@ import {
   homeGroupName,
   withUnknownArgsNote
 } from '../service'
-import { AGENT_TOOLS } from '../tools'
+import { AGENT_TOOLS, setAgentMotionForTests } from '../tools'
 import { GHOST_IDLE_MS } from '../util'
 import { fakeBrowser, textOf } from './fakeBrowser'
+
+setAgentMotionForTests({ instant: true })
 
 /**
  * Two agents and the user in one browser: sessions own tab groups, every page tool names its

@@ -27,6 +27,7 @@ import { summarize } from './diagnostics'
 import { RpcError, UNAUTHORIZED } from './jsonrpc'
 import { NAME_YOURSELF } from './naming'
 import { uploadFiles } from './nativePrompts'
+import { planMotion, playMotion, restingStart, type MotionOptions, type MotionPlan } from './motion'
 import { pageCall, type PageLocation, type PageUploadMark } from './page'
 import type { AgentPrompt, AgentPromptAnswer } from './prompts'
 import type { JsonSchema, ToolDefinition, ToolResult } from './protocol'
@@ -584,22 +585,91 @@ function withInputNote(headline: string, routing: InputRouting): string {
   return routing.trusted || !routing.note ? headline : `${headline}\n${routing.note}`
 }
 
+/**
+ * How agents' pointer moves are played (`motion.ts`). Tests switch to `instant`: no travel, no
+ * waits, the exact centre – so their assertions stay about what was clicked, not how.
+ */
+let motionMode: { instant: boolean; options: MotionOptions } = { instant: false, options: {} }
+
+/** Test seam: `instant` skips the humanlike travel; `options` pins its randomness or speed. */
+export function setAgentMotionForTests(mode: { instant?: boolean; options?: MotionOptions }): void {
+  motionMode = { instant: mode.instant ?? false, options: mode.options ?? {} }
+}
+
+/**
+ * Move the agent's pointer to `loc` the way a hand would (`planMotion`): the cursor the user
+ * watches glides along the planned path while, on a host with a mouse and when the input is
+ * real, the page receives the same path as ~60 moves a second – so hover effects on the way
+ * fire, and the press that follows comes after travel, as a person's does. Synthetic and
+ * touch input skip the travel events (a finger lands where it taps; a page off screen has no
+ * pointer to travel), but the visible cursor still glides when it is shown. Returns the plan:
+ * its `end` is the point to press at, its `holdMs` how long to hold.
+ */
+async function travel(
+  ctx: ToolContext,
+  tabId: string,
+  view: TabView,
+  loc: Located,
+  opts: { trusted: boolean; exact: boolean }
+): Promise<MotionPlan> {
+  const to = { x: loc.x, y: loc.y }
+  if (motionMode.instant) {
+    await ctx.agents.cursor(ctx.session, tabId, view, to.x, to.y, 'move')
+    return {
+      ...planMotion(to, to, null, motionMode.options),
+      settleMs: 0,
+      holdMs: 0,
+      doubleClickGapMs: 0
+    }
+  }
+  const rand = motionMode.options.random ?? Math.random
+  const from = ctx.agents.cursorPosition(ctx.session, tabId) ?? restingStart(to, rand)
+  const plan = planMotion(from, to, opts.exact ? null : { width: loc.width, height: loc.height }, {
+    ...motionMode.options,
+    random: rand
+  })
+  // Worth waiting for only where the user can watch it: a foreground call that kept the screen.
+  const shown =
+    ctx.agents.settings.showCursor &&
+    ctx.session.mode === 'foreground' &&
+    ctx.agents.degradedBecause(ctx.session) === null
+  const visual = ctx.agents.cursor(
+    ctx.session,
+    tabId,
+    view,
+    plan.end.x,
+    plan.end.y,
+    'move',
+    plan.samples.length ? [{ ...from, t: 0 }, ...plan.samples] : undefined
+  )
+  const send = view.sendInput?.bind(view)
+  if (opts.trusted && send && view.inputPointer !== 'touch')
+    await playMotion(plan, (p) => send({ type: 'mouseMove', x: p.x, y: p.y }))
+  else if (shown) await sleep(plan.duration)
+  await visual
+  // Off screen nobody watches the beat before the press: skip it.
+  return shown || opts.trusted ? plan : { ...plan, settleMs: 0 }
+}
+
 async function clickAt(
   page: FramePage,
   view: TabView,
   loc: Located,
   target: string,
   opts: { button: 'left' | 'right' | 'middle'; count: number; modifiers: InputModifier[] },
-  trusted: boolean
+  trusted: boolean,
+  plan: MotionPlan
 ): Promise<'trusted' | 'synthetic'> {
   if (trusted && view.sendInput) {
     await view.sendInput({
       type: 'click',
-      x: loc.x,
-      y: loc.y,
+      x: plan.end.x,
+      y: plan.end.y,
       button: opts.button,
       clickCount: opts.count,
-      modifiers: opts.modifiers
+      modifiers: opts.modifiers,
+      ...(plan.holdMs ? { holdMs: plan.holdMs } : {}),
+      ...(opts.count > 1 && plan.doubleClickGapMs ? { gapMs: plan.doubleClickGapMs } : {})
     })
     return 'trusted'
   }
@@ -612,16 +682,24 @@ async function clickAt(
   return 'synthetic'
 }
 
-/** Move the pointer over an element: real input when routed so, synthetic in-page events otherwise. */
+/**
+ * Move the pointer over an element: real input when routed so, synthetic in-page events
+ * otherwise. `travelled` says the real pointer already arrived along a path (`travel`), so no
+ * further move is needed.
+ */
 async function hoverAt(
   page: FramePage,
   view: TabView,
   loc: Located,
   target: string | null,
-  trusted: boolean
+  trusted: boolean,
+  plan: MotionPlan
 ): Promise<'trusted' | 'synthetic'> {
   if (trusted && view.sendInput) {
-    await view.sendInput({ type: 'mouseMove', x: loc.x, y: loc.y })
+    const last = plan.samples[plan.samples.length - 1]
+    const arrived =
+      view.inputPointer !== 'touch' && last && last.x === plan.end.x && last.y === plan.end.y
+    if (!arrived) await view.sendInput({ type: 'mouseMove', x: plan.end.x, y: plan.end.y })
     return 'trusted'
   }
   // The frame's runtime speaks its own viewport: hand it the point in those coordinates.
@@ -2318,8 +2396,12 @@ const browserClick: AgentTool = {
       return textError(`${describeElement(loc)} is disabled, so it cannot be clicked`)
     if (loc.popup) return textError(popupRefusal(loc, target ?? loc.ref))
     const routing = await routeInput(ctx, tab.id, view, loc)
-    await ctx.agents.cursor(ctx.session, tab.id, view, loc.x, loc.y, 'move')
-    await sleep(ctx.agents.settings.showCursor ? 260 : 30)
+    const plan = await travel(ctx, tab.id, view, loc, {
+      trusted: routing.trusted,
+      exact: !target
+    })
+    // A beat on the target before pressing – longer for a small control.
+    if (plan.settleMs) await sleep(plan.settleMs)
     const button =
       (str(args, 'button')?.toLowerCase() as 'left' | 'right' | 'middle' | undefined) ?? 'left'
     await clickAt(
@@ -2328,9 +2410,10 @@ const browserClick: AgentTool = {
       loc,
       target ?? loc.ref ?? '',
       { button, count: bool(args, 'doubleClick') ? 2 : 1, modifiers: modifiers(args) },
-      routing.trusted
+      routing.trusted,
+      plan
     )
-    await ctx.agents.cursor(ctx.session, tab.id, view, loc.x, loc.y, 'click')
+    await ctx.agents.cursor(ctx.session, tab.id, view, plan.end.x, plan.end.y, 'click')
     await settle(ctx, tab.id)
     const current = ctx.browser.tabs.view(tab.id) ?? view
     const where = target ? '' : ` at (${loc.x}, ${loc.y})`
@@ -2359,8 +2442,11 @@ const browserHover: AgentTool = {
     const { tab, view, page } = await actOn(ctx, args)
     const { loc, target } = await locateArg(page, args, 'browser_hover')
     const routing = await routeInput(ctx, tab.id, view, loc)
-    await ctx.agents.cursor(ctx.session, tab.id, view, loc.x, loc.y, 'move')
-    await hoverAt(page, view, loc, target, routing.trusted)
+    const plan = await travel(ctx, tab.id, view, loc, {
+      trusted: routing.trusted,
+      exact: !target
+    })
+    await hoverAt(page, view, loc, target, routing.trusted, plan)
     await sleep(350)
     const where = target ? '' : ` at (${loc.x}, ${loc.y})`
     return pageResult(
@@ -2405,8 +2491,8 @@ const browserType: AgentTool = {
       )
     if (loc.disabled) return textError(`${describeElement(loc)} is disabled`)
     const routing = await routeInput(ctx, tab.id, view, loc)
-    await ctx.agents.cursor(ctx.session, tab.id, view, loc.x, loc.y, 'move')
-    await sleep(ctx.agents.settings.showCursor ? 220 : 20)
+    const plan = await travel(ctx, tab.id, view, loc, { trusted: routing.trusted, exact: false })
+    if (plan.settleMs) await sleep(plan.settleMs)
     // Focus the way a person would, so focus handlers and autocomplete popups behave – except
     // on a colour or date field, whose click opens a picker window outside the page: the fill
     // below sets its value as the picker would.
@@ -2417,9 +2503,10 @@ const browserType: AgentTool = {
         loc,
         target,
         { button: 'left', count: 1, modifiers: [] },
-        routing.trusted
+        routing.trusted,
+        plan
       )
-    await ctx.agents.cursor(ctx.session, tab.id, view, loc.x, loc.y, 'click')
+    await ctx.agents.cursor(ctx.session, tab.id, view, plan.end.x, plan.end.y, 'click')
     await sleep(60)
     // The field's own frame runs the fill: that is where the ref (and the element) lives.
     const filled = await frameAction(
@@ -2570,7 +2657,8 @@ const browserSelectOption: AgentTool = {
       throw new RpcError(-32602, 'values must list at least one option value or label')
     const { tab, view, page } = await actOn(ctx, args)
     const loc = await locate(page, target)
-    await ctx.agents.cursor(ctx.session, tab.id, view, loc.x, loc.y, 'click')
+    const plan = await travel(ctx, tab.id, view, loc, { trusted: false, exact: false })
+    await ctx.agents.cursor(ctx.session, tab.id, view, plan.end.x, plan.end.y, 'click')
     const r = await frameAction(
       page,
       loc.frameId,

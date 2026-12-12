@@ -1,0 +1,102 @@
+name: Agent pointer check
+
+# An agent drives a real page in the built app over MCP and the page judges what it received
+# (.github/smoke/agent-pointer-check.mjs): hovers and clicks travel there along a humanlike path
+# (src/core/agent/motion.ts) as a paced stream of trusted mouse moves – never a teleport, never a
+# burst – then press with a person's hold, inside the target. Linux (Xvfb) and Windows. The
+# Linux leg records the run; both upload result.json.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/core/agent/**'
+      - 'src/main/platform/views.ts'
+      - 'src/core/platform.ts'
+      - 'scripts/mcp-soak.mjs'
+      - '.github/smoke/agent-pointer-check.mjs'
+      - '.github/smoke/mcp-scenario.mjs'
+      - '.github/smoke/fixtures/pointer-lab.html'
+      - '.github/workflows/agent-pointer-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-pointer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: agent pointer (linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: npx electron-vite build
+      - name: Package the unpacked build
+        run: npx electron-builder --linux --dir --publish never
+      - name: Install Xvfb and ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y xvfb ffmpeg
+      - name: Drive the lab page as an agent (recorded)
+        timeout-minutes: 10
+        run: |
+          mkdir -p pointer-out
+          Xvfb :99 -screen 0 1280x800x24 &
+          export DISPLAY=:99
+          sleep 2
+          ffmpeg -y -v error -f x11grab -draw_mouse 0 -framerate 30 -video_size 1280x800 -i :99 \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p pointer-out/run.mp4 &
+          rec=$!
+          status=0
+          node .github/smoke/agent-pointer-check.mjs --exe dist/linux-unpacked/zenium \
+            --out pointer-out --pace 600 --extra-args "--no-sandbox --disable-gpu" || status=$?
+          kill -INT "$rec" || true
+          wait "$rec" || true
+          exit "$status"
+      - name: Upload the result and the recording
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-pointer-linux
+          path: pointer-out
+
+  windows:
+    name: agent pointer (windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - run: npm ci
+      - run: npx electron-vite build
+      - name: Package the unpacked build
+        run: npx electron-builder --win dir --x64 --publish never
+      - name: Make sure the session shows a desktop
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github\smoke\win-session.ps1 -Action dismiss-oobe
+      - name: Drive the lab page as an agent
+        timeout-minutes: 10
+        run: |
+          $exe = Get-ChildItem dist -Directory -Filter '*unpacked*' | ForEach-Object { Join-Path $_.FullName 'zenium.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          node .github\smoke\agent-pointer-check.mjs --exe "$exe" --out pointer-out --bounds '{"x":0,"y":0,"width":1024,"height":740}'
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-pointer-windows
+          path: pointer-out

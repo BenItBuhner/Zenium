@@ -68,6 +68,7 @@ import { checkAgentName, NAME_YOURSELF } from './naming'
 import { TabFrames } from './frames'
 import { RpcError, UNAUTHORIZED } from './jsonrpc'
 import { pageCall, pageDispose, type PageCursorOptions } from './page'
+import type { MotionSample } from './motion'
 import {
   ANSWER_FROM_THIS_COMPUTER,
   downloadSpec,
@@ -3600,13 +3601,24 @@ export class AgentService implements SessionStore, McpHandlers {
     view: TabView,
     x: number,
     y: number,
-    action: PageCursorOptions['action']
+    action: PageCursorOptions['action'],
+    path?: MotionSample[]
   ): Promise<void> {
     s.cursors.set(tabId, { x, y })
     if (!this.settings.showCursor) return
+    // The path travels as flat [x, y, t, …] triples: compact, and cheap to hand the page.
+    const flat = path?.length ? path.flatMap((p) => [p.x, p.y, p.t]) : undefined
     await this.evalPage(
       view,
-      pageCall('cursor', { id: s.id, name: s.name, color: s.color, x, y, action })
+      pageCall('cursor', {
+        id: s.id,
+        name: s.name,
+        color: s.color,
+        x,
+        y,
+        action,
+        ...(flat ? { path: flat } : {})
+      })
     ).catch(() => undefined)
   }
 
