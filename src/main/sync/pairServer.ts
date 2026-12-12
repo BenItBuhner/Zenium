@@ -16,6 +16,36 @@ export interface PairServer {
 
 const CALL = /^[a-z]{1,16}$/
 
+/**
+ * Whether a request may be from a joining device rather than a web page. Zenium's joiners (the
+ * core's `joinDoor` over the host's own HTTP) always POST `application/json` to an address:
+ * - a page on another site cannot: that content type needs a CORS preflight, which this server
+ *   never answers, so the browser never sends the call (and `no-cors` cannot set it);
+ * - a page that rebinds its own name to this computer's address (DNS rebinding) is same-origin
+ *   to itself, but its requests carry its name in `Host`: only an address, `localhost` or a
+ *   `.local` name is taken.
+ * A web page therefore cannot use the door, nor spend its attempts.
+ */
+export function fromJoiner(req: Pick<IncomingMessage, 'method' | 'headers'>): boolean {
+  if (req.method !== 'POST') return false
+  const type = String(req.headers['content-type'] ?? '')
+    .split(';')[0]!
+    .trim()
+    .toLowerCase()
+  if (type !== 'application/json') return false
+  return hostIsAddress(String(req.headers.host ?? ''))
+}
+
+/** A `Host` header naming an IP address, `localhost` or an mDNS `.local` name (port allowed). */
+export function hostIsAddress(host: string): boolean {
+  const h = host.trim().toLowerCase()
+  if (!h) return false
+  if (/^\[[0-9a-f:.]+\](:\d{1,5})?$/.test(h)) return true
+  const name = h.replace(/:\d{1,5}$/, '')
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(name)) return true
+  return name === 'localhost' || /^[a-z0-9-]+(\.[a-z0-9-]+)*\.local\.?$/.test(name)
+}
+
 function readBody(req: IncomingMessage): Promise<string | null> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = []
@@ -55,8 +85,12 @@ export async function startPairServer(
       reply(404, '{}')
       return
     }
-    if (!path.startsWith(PAIR_PATH) || (req.method !== 'POST' && req.method !== 'GET')) {
+    if (!path.startsWith(PAIR_PATH)) {
       reply(404, '{}')
+      return
+    }
+    if (!fromJoiner(req)) {
+      reply(403, '{"error":"forbidden"}')
       return
     }
     const call = path.slice(PAIR_PATH.length)

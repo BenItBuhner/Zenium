@@ -1,7 +1,20 @@
 import type { SiteCookie } from '@shared/siteInfo'
-import type { SiteDataHost, SiteDataOriginReading, SiteStorageReading } from '@core/platform'
+import type {
+  ReplaceSiteCookiesOptions,
+  SiteDataHost,
+  SiteDataOriginReading,
+  SiteStorageReading
+} from '@core/platform'
 import type { Bridge } from './bridge'
-import { cookieSetUrl, setCookieHeader, type PortableCookie } from '@shared/portableCookie'
+import {
+  cookieKey,
+  cookieOfSite,
+  cookieSetUrl,
+  isSignInCookie,
+  parseCookieInfoLine,
+  setCookieHeader,
+  type PortableCookie
+} from '@shared/portableCookie'
 
 /** What Kotlin's `site.cookies` answers for one cookie (see `CookieJar.Classified`). */
 export interface NativeCookie {
@@ -70,23 +83,82 @@ export class AndroidSiteData implements SiteDataHost {
   }
 
   /**
-   * Sign-ins from another device (`core/sync/signIns.ts`): the site's cookies cleared, then each
-   * set from a `Set-Cookie` header (`CookieManager` takes nothing else). The phone cannot list
-   * its jar, so it only ever takes sign-ins in (`jarCookies` stays absent).
+   * The cookies each of `hosts` receives, attributes and values included (WebView's
+   * `CookieManagerCompat.getCookieInfo`, `site.cookieInfo`), for sign-in sync on a jar that
+   * cannot be listed whole. Null where this WebView lacks the feature: the phone then only takes
+   * sign-ins in.
+   */
+  async probeCookies(containerId: string, hosts: string[]): Promise<PortableCookie[] | null> {
+    if (!hosts.length) return []
+    const raw = await this.bridge.call<{ host?: unknown; lines?: unknown }[] | null>(
+      'site.cookieInfo',
+      { containerId, hosts: hosts.slice(0, MAX_PROBE_HOSTS) }
+    )
+    if (!Array.isArray(raw)) return null
+    const now = Date.now()
+    const out = new Map<string, PortableCookie>()
+    for (const entry of raw) {
+      if (!entry || typeof entry.host !== 'string' || !Array.isArray(entry.lines)) continue
+      for (const line of entry.lines) {
+        const cookie = typeof line === 'string' ? parseCookieInfoLine(line, entry.host, now) : null
+        if (cookie) out.set(cookieKey(cookie), cookie)
+      }
+    }
+    return [...out.values()]
+  }
+
+  /**
+   * Sign-ins from another device (`core/sync/signIns.ts`): the site's cookies cleared (each one
+   * exactly, under its own domain and path, where the jar can be read by address; otherwise
+   * what the site's own address receives), then each set from a `Set-Cookie` header
+   * (`CookieManager` takes nothing else). `merge` sets without clearing.
    */
   async replaceSiteCookies(
     containerId: string,
     site: string,
-    cookies: PortableCookie[]
+    cookies: PortableCookie[],
+    options: ReplaceSiteCookiesOptions = {}
   ): Promise<number> {
-    await this.clearCookies(containerId, `https://${site}/`)
-    if (!cookies.length) return 0
+    const incoming = cookies.filter((c) => cookieOfSite(c, site))
+    if (!options.merge) {
+      const hosts = [
+        site,
+        `www.${site}`,
+        ...(options.hosts ?? []),
+        ...incoming.map((c) => c.domain)
+      ]
+        .map((h) => h.replace(/^\.+/, '').toLowerCase())
+        .filter((h) => h === site || h.endsWith(`.${site}`))
+      const present = await this.probeCookies(containerId, [...new Set(hosts)]).catch(() => null)
+      if (present) {
+        const wanted = new Set(incoming.map(cookieKey))
+        const stale = present.filter(
+          (c) => cookieOfSite(c, site) && isSignInCookie(c) && !wanted.has(cookieKey(c))
+        )
+        if (stale.length)
+          await this.bridge.call('site.setCookies', {
+            containerId,
+            cookies: stale.map((c) => ({ url: cookieSetUrl(c), header: expiredHeader(c) }))
+          })
+      } else {
+        await this.clearCookies(containerId, `https://${site}/`)
+      }
+    }
+    if (!incoming.length) return 0
     const raw = await this.bridge.call<{ set?: number } | null>('site.setCookies', {
       containerId,
-      cookies: cookies.map((c) => ({ url: cookieSetUrl(c), header: setCookieHeader(c) }))
+      cookies: incoming.map((c) => ({ url: cookieSetUrl(c), header: setCookieHeader(c) }))
     })
     return typeof raw?.set === 'number' ? raw.set : 0
   }
+}
+
+/** Addresses asked in one `site.cookieInfo` call. */
+const MAX_PROBE_HOSTS = 2_000
+
+/** A `Set-Cookie` header that removes `cookie` (same name, domain and path, expired). */
+export function expiredHeader(cookie: PortableCookie): string {
+  return setCookieHeader({ ...cookie, value: '', expirationDate: 1 })
 }
 
 /** One origin row as the core takes it; null for an entry without an origin. */

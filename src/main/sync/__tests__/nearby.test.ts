@@ -29,7 +29,7 @@ import {
   encodeQuery,
   startResponder
 } from '../mdns'
-import { startPairServer, type PairServer } from '../pairServer'
+import { fromJoiner, hostIsAddress, startPairServer, type PairServer } from '../pairServer'
 import { FolderTransport } from '../transport'
 
 /**
@@ -335,16 +335,102 @@ describe('pairing nearby, end to end', () => {
       }
     )
     const base = `http://127.0.0.1:${server.port}`
-    const ok = await fetch(`${base}/zenium-pair/hello`, { method: 'POST', body: '{"a":1}' })
+    const json = { 'Content-Type': 'application/json' }
+    const ok = await fetch(`${base}/zenium-pair/hello`, {
+      method: 'POST',
+      headers: json,
+      body: '{"a":1}'
+    })
     expect(await ok.json()).toEqual({ call: 'hello', body: '{"a":1}' })
+    // What a web page can send without a preflight (a form, `no-cors`): refused.
+    for (const type of [undefined, 'text/plain', 'application/x-www-form-urlencoded']) {
+      const res = await fetch(`${base}/zenium-pair/start`, {
+        method: 'POST',
+        headers: type ? { 'Content-Type': type } : {},
+        body: '{"commit":"x"}'
+      })
+      expect(res.status).toBe(403)
+    }
+    expect((await fetch(`${base}/zenium-pair/hello`)).status).toBe(403)
     expect((await fetch(`${base}/zenium-sync/`)).status).toBe(404)
     expect((await fetch(`${base}/zenium-pair/../x`)).status).toBe(404)
-    expect((await fetch(`${base}/zenium-pair/hello`, { method: 'DELETE' })).status).toBe(404)
+    expect((await fetch(`${base}/zenium-pair/hello`, { method: 'DELETE' })).status).toBe(403)
     const big = await fetch(`${base}/zenium-pair/hello`, {
       method: 'POST',
+      headers: json,
       body: 'x'.repeat(20_000)
     }).catch(() => null)
     expect(big === null || big.status === 413).toBe(true)
+    await server.stop()
+  })
+})
+
+describe('the door is not for web pages', () => {
+  it('takes an address, localhost or a .local name as Host, never a site’s name (DNS rebinding)', () => {
+    for (const ok of [
+      '192.168.1.20:47616',
+      '10.0.0.5',
+      'localhost:47616',
+      '[::1]:47616',
+      'desk.local',
+      'Bens-PC.local:47616'
+    ])
+      expect(hostIsAddress(ok)).toBe(true)
+    for (const bad of [
+      '',
+      'evil.example',
+      'evil.example:47616',
+      '192.168.1.20.evil.example',
+      'local',
+      'x.local.evil.com'
+    ])
+      expect(hostIsAddress(bad)).toBe(false)
+  })
+
+  it('answers only a JSON POST to an address', () => {
+    const req = (
+      method: string,
+      type: string | undefined,
+      host: string
+    ): Parameters<typeof fromJoiner>[0] => ({
+      method,
+      headers: { ...(type ? { 'content-type': type } : {}), host }
+    })
+    expect(fromJoiner(req('POST', 'application/json', '192.168.1.20:47616'))).toBe(true)
+    expect(fromJoiner(req('POST', 'application/json; charset=utf-8', '192.168.1.20:47616'))).toBe(
+      true
+    )
+    expect(fromJoiner(req('POST', 'text/plain', '192.168.1.20:47616'))).toBe(false)
+    expect(fromJoiner(req('GET', 'application/json', '192.168.1.20:47616'))).toBe(false)
+    expect(fromJoiner(req('POST', 'application/json', 'rebound.attacker.example:47616'))).toBe(
+      false
+    )
+  })
+
+  it('a rebound name is refused by the real server too', async () => {
+    const server = await startPairServer(async () => ({ status: 200, body: '{}' }), {
+      port: 0,
+      host: '127.0.0.1'
+    })
+    const { request } = await import('node:http')
+    const status = await new Promise<number>((resolve, reject) => {
+      const r = request(
+        {
+          host: '127.0.0.1',
+          port: server.port,
+          path: '/zenium-pair/hello',
+          method: 'POST',
+          headers: { Host: 'rebound.attacker.example', 'Content-Type': 'application/json' }
+        },
+        (res) => {
+          res.resume()
+          resolve(res.statusCode ?? 0)
+        }
+      )
+      r.on('error', reject)
+      r.end('{}')
+    })
+    expect(status).toBe(403)
     await server.stop()
   })
 })

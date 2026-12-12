@@ -3,13 +3,18 @@ import type { PortableCookie } from '../../../shared/portableCookie'
 import {
   isSignInCookie,
   normalizeSite,
+  parseCookieInfoLine,
   readPortableCookie,
   setCookieHeader,
   siteOfCookie
 } from '../../../shared/portableCookie'
 import {
+  MAX_CLOCK_AHEAD_MS,
+  PARTIAL_DOC_VERSION,
   TOMBSTONE_TTL_MS,
   emptySignInsState,
+  probeHosts,
+  rememberHosts,
   groupJar,
   hashCookies,
   readSignInsDocument,
@@ -270,7 +275,8 @@ describe('reconcile', () => {
 
 describe('a peer document is read defensively', () => {
   it('drops a cookie planted outside its entry’s site, malformed entries and unknown versions', () => {
-    expect(readSignInsDocument({ v: 2, sites: [] })).toBeNull()
+    expect(readSignInsDocument({ v: 3, sites: [] })).toBeNull()
+    expect(readSignInsDocument({ v: 2, sites: [] })).toEqual({ v: 2, partial: true, sites: [] })
     expect(readSignInsDocument(null)).toBeNull()
     const doc = readSignInsDocument(
       {
@@ -309,5 +315,162 @@ describe('a peer document is read defensively', () => {
       NOW
     )
     expect(doc!.sites).toEqual([])
+  })
+})
+
+describe('cookies that could write a header of their own are refused', () => {
+  it('a ; or a line break in a name, value or path, or = in a name, is not carried', () => {
+    const base = { name: 'sid', value: 'v', domain: 'x.com', path: '/' }
+    expect(readPortableCookie(base, NOW)).not.toBeNull()
+    for (const bad of [
+      { value: 'v; Domain=evil.com' },
+      { value: 'v\r\nSet-Cookie: x=1' },
+      { name: 'a;b' },
+      { name: 'a=b' },
+      { name: 'a\u0000' },
+      { path: '/; Domain=evil.com' }
+    ])
+      expect(readPortableCookie({ ...base, ...bad }, NOW)).toBeNull()
+    // So the Set-Cookie header the phone is handed holds exactly one pair.
+    const header = setCookieHeader(readPortableCookie(base, NOW)!)
+    expect(header.split(';')[0]).toBe('sid=v')
+  })
+})
+
+describe('the phone’s cookie lines (WebView getCookieInfo)', () => {
+  const exp = new Date((YEAR - 10) * 1000).toUTCString()
+  it('reads domain and host-only cookies with their attributes', () => {
+    expect(
+      parseCookieInfoLine(
+        `SID=abc; domain=.google.com; path=/; expires=${exp}; secure; httponly; samesite=lax`,
+        'mail.google.com',
+        NOW
+      )
+    ).toEqual({
+      name: 'SID',
+      value: 'abc',
+      domain: '.google.com',
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'lax',
+      expirationDate: YEAR - 10
+    })
+    expect(
+      parseCookieInfoLine('s=1; domain=mail.google.com; path=/u', 'mail.google.com', NOW)
+    ).toEqual({
+      name: 's',
+      value: '1',
+      domain: 'mail.google.com',
+      path: '/u',
+      secure: false,
+      httpOnly: false,
+      hostOnly: true
+    })
+    expect(parseCookieInfoLine('n=2; samesite=none', 'a.com', NOW)).toMatchObject({
+      domain: 'a.com',
+      hostOnly: true,
+      sameSite: 'no_restriction'
+    })
+  })
+
+  it('leaves out nameless, partitioned, expired and foreign cookies', () => {
+    expect(parseCookieInfoLine('justavalue', 'a.com', NOW)).toBeNull()
+    expect(parseCookieInfoLine('p=1; domain=.a.com; partitioned', 'a.com', NOW)).toBeNull()
+    expect(
+      parseCookieInfoLine(`e=1; expires=${new Date(NOW - 1000).toUTCString()}`, 'a.com', NOW)
+    ).toBeNull()
+    // A line naming a domain the address would not receive (a confused or hostile reader).
+    expect(parseCookieInfoLine('x=1; domain=.bank.com', 'a.com', NOW)).toBeNull()
+    expect(parseCookieInfoLine('x=1; domain=other.a.com', 'a.com', NOW)).toBeNull()
+  })
+})
+
+describe('clocks and partial documents', () => {
+  it('a peer’s site stamped far ahead of this clock waits; one a little ahead is taken', () => {
+    const entry = (changedAt: number): SignInsDocument => ({
+      v: 1,
+      sites: [
+        { container: 'default', site: 'x.com', changedAt, cookies: [cookie('x.com', 's', '1')] }
+      ]
+    })
+    expect(readSignInsDocument(entry(NOW + MAX_CLOCK_AHEAD_MS + 1), NOW)!.sites).toEqual([])
+    expect(readSignInsDocument(entry(NOW + 60_000), NOW)!.sites).toHaveLength(1)
+  })
+
+  it('a change here beats what was taken in, even when this clock is behind', () => {
+    const ahead = NOW + 30 * 60_000
+    const peer: SignInsDocument = {
+      v: 1,
+      sites: [
+        {
+          container: 'default',
+          site: 'x.com',
+          changedAt: ahead,
+          cookies: [cookie('x.com', 's', 'peer')]
+        }
+      ]
+    }
+    const first = round(jar(), emptySignInsState(), [{ deviceId: 'b', doc: peer }])
+    expect(first.apply).toHaveLength(1)
+    // Signed in again here, a minute later by this (slow) clock.
+    const second = round(
+      jar(cookie('x.com', 's', 'mine')),
+      first.state,
+      [{ deviceId: 'b', doc: peer }],
+      NOW + 60_000
+    )
+    const mine = second.publish!.sites.find((s) => s.site === 'x.com')!
+    expect(mine.changedAt).toBeGreaterThan(ahead)
+    expect(second.apply).toEqual([])
+  })
+
+  it('a partial device writes a partial document, and its sites are merged elsewhere – sign-outs are not', () => {
+    const seeded = round(jar(), emptySignInsState())
+    const phone = reconcile({
+      local: jar(cookie('x.com', 's', 'phone')),
+      state: seeded.state,
+      remotes: [],
+      containers: DEFAULT,
+      canApply: true,
+      partial: true,
+      now: NOW + 1
+    })
+    expect(phone.publish).toMatchObject({ v: PARTIAL_DOC_VERSION, partial: true })
+    const read = readSignInsDocument(JSON.parse(JSON.stringify(phone.publish)), NOW + 2)!
+    const desk = round(jar(), seeded.state, [{ deviceId: 'p', doc: read }], NOW + 2)
+    expect(desk.apply).toEqual([expect.objectContaining({ site: 'x.com', merge: true })])
+    // Merged into a jar that also held a cookie of its own: what the desk keeps afterwards.
+    const merged = jar(cookie('x.com', 's', 'phone'), cookie('x.com', 'other', 'desk'))
+    const settled = settleApplied(desk.state, desk.apply, merged)
+    const out: SignInsDocument = {
+      v: PARTIAL_DOC_VERSION,
+      partial: true,
+      sites: [{ container: 'default', site: 'x.com', changedAt: NOW + 5, cookies: [] }]
+    }
+    const signedOut = round(merged, settled, [{ deviceId: 'p', doc: out }], NOW + 6)
+    expect(signedOut.apply).toEqual([expect.objectContaining({ site: 'x.com', cookies: [] })])
+    expect(signedOut.apply[0]!.merge).toBeFalsy()
+  })
+
+  it('a partial device asks every host a known site lives on, however many', () => {
+    let state = round(jar(cookie('.a.com', 's', '1')), emptySignInsState()).state
+    state = rememberHosts(state, [
+      {
+        container: 'default',
+        site: 'a.com',
+        changedAt: 0,
+        cookies: [cookie('deep.app.a.com', 'h', '1', { hostOnly: true })]
+      }
+    ])
+    const hosts = probeHosts(state, ['default', 'work'], [], ['news.b.org'], 0)
+    // The limit bounds the extra hosts only: the known site's own hosts are always asked.
+    expect(hosts.get('default')).toEqual(
+      expect.arrayContaining(['a.com', 'www.a.com', 'deep.app.a.com'])
+    )
+    expect(hosts.get('default')).not.toContain('news.b.org')
+    expect(probeHosts(state, ['default'], [], ['news.b.org']).get('default')).toContain(
+      'news.b.org'
+    )
   })
 })

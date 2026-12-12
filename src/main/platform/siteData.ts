@@ -1,7 +1,12 @@
 import type { Cookie, Session } from 'electron'
 import type { SiteCookie } from '../../shared/siteInfo'
 import { cookieVerdict, type SiteDataPolicy } from '../../shared/siteData'
-import type { SiteDataHost, SiteDataOriginReading, SiteStorageReading } from '../../core/platform'
+import type {
+  ReplaceSiteCookiesOptions,
+  SiteDataHost,
+  SiteDataOriginReading,
+  SiteStorageReading
+} from '../../core/platform'
 import type { SessionManager } from './sessions'
 import {
   cookieKey,
@@ -125,12 +130,14 @@ export class ElectronSiteData implements SiteDataHost {
   async replaceSiteCookies(
     containerId: string,
     site: string,
-    cookies: PortableCookie[]
+    cookies: PortableCookie[],
+    options: ReplaceSiteCookiesOptions = {}
   ): Promise<number> {
     if (containerId === PRIVATE_CONTAINER_ID) return 0
     const store = this.sessions.get(containerId).cookies
     const wanted = new Set(cookies.map(cookieKey))
-    const present = await store.get({}).catch((): Cookie[] => [])
+    // A merge (what a phone sent: part of its jar) takes nothing away.
+    const present = options.merge ? [] : await store.get({}).catch((): Cookie[] => [])
     for (const c of present) {
       const portable = portableFromElectron(c)
       if (!portable || !cookieOfSite(portable, site) || !isSignInCookie(portable)) continue

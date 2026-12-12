@@ -1318,6 +1318,7 @@ class Host(override val activity: MainActivity, private val root: FrameLayout, p
             "site.cookies" -> reply(siteData.cookies(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.str("url")))
             "site.storage" -> siteData.storage(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.str("site"), reply)
             "site.clearCookies" -> siteData.clearCookies(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.str("url"), reply)
+            "site.cookieInfo" -> siteData.cookieInfo(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.arr("hosts"), reply)
             "site.setCookies" -> siteData.setCookies(args.str("containerId", Profiles.DEFAULT_CONTAINER), args.arr("cookies"), reply)
             "site.clearStorage" -> siteData.clearStorage(
                 args.str("containerId", Profiles.DEFAULT_CONTAINER), args.str("site"), args.arr("origins"), reply

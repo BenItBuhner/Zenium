@@ -41,8 +41,10 @@ import {
   SIGN_INS_KEY_LABEL,
   emptySignInsState,
   groupJar,
+  probeHosts,
   readSignInsDocument,
   reconcile,
+  rememberHosts,
   settleApplied,
   signedInSites,
   type SignInsDocument,
@@ -555,7 +557,9 @@ export class SyncEngine implements SyncHost {
         urls: this.hubRunning?.urls ?? []
       },
       signIns: {
-        canPublish: Boolean(this.browser.platform.siteData?.jarCookies),
+        canPublish: Boolean(
+          this.browser.platform.siteData?.jarCookies || this.browser.platform.siteData?.probeCookies
+        ),
         canReceive: Boolean(this.browser.platform.siteData?.replaceSiteCookies),
         sites: this.data.signIns ? signedInSites(this.data.signIns) : 0,
         lastReceivedAt: this.signInsReceived.at,
@@ -2266,18 +2270,47 @@ export class SyncEngine implements SyncHost {
     return [...ids]
   }
 
+  /**
+   * This device's jar by site: the whole jar where the host lists it, or – where it can only
+   * read the cookies one address receives (the phone) – every address `probe` names.
+   */
   private async readJar(
     containers: readonly string[],
-    now: number
+    now: number,
+    probe: Map<string, string[]> | null
   ): Promise<Map<string, SiteSignIn> | null> {
     const siteData = this.browser.platform.siteData
-    if (!siteData?.jarCookies) return null
     const out = new Map<string, SiteSignIn>()
+    if (siteData?.jarCookies) {
+      for (const id of containers) {
+        const jar = await siteData.jarCookies(id)
+        for (const [key, entry] of groupJar(id, jar, now)) out.set(key, entry)
+      }
+      return out
+    }
+    if (!siteData?.probeCookies || !probe) return null
     for (const id of containers) {
-      const jar = await siteData.jarCookies(id)
+      const jar = await siteData.probeCookies(id, probe.get(id) ?? [])
+      // This WebView cannot read attributes: the phone takes sign-ins in and publishes none.
+      if (!jar) return null
       for (const [key, entry] of groupJar(id, jar, now)) out.set(key, entry)
     }
     return out
+  }
+
+  /** The hosts of what the user visited lately: where a phone looks for new sign-ins. */
+  private visitedHosts(limit = 300): string[] {
+    const hosts = new Set<string>()
+    for (const entry of this.browser.history.recent(limit * 4)) {
+      if (hosts.size >= limit) break
+      try {
+        const url = new URL(entry.url)
+        if (url.protocol === 'https:' || url.protocol === 'http:') hosts.add(url.hostname)
+      } catch {
+        /* not a web address */
+      }
+    }
+    return [...hosts]
   }
 
   private async signInsSubkey(key: Uint8Array): Promise<Uint8Array> {
@@ -2309,7 +2342,8 @@ export class SyncEngine implements SyncHost {
       this.remoteSignIns.clear()
       return
     }
-    const canRead = Boolean(siteData?.jarCookies)
+    const canRead = Boolean(siteData?.jarCookies || siteData?.probeCookies)
+    const partial = !siteData?.jarCookies && Boolean(siteData?.probeCookies)
     const canApply = Boolean(siteData?.replaceSiteCookies)
     if (!siteData || (!canRead && !canApply)) return
     const subkey = await this.signInsSubkey(key)
@@ -2338,9 +2372,13 @@ export class SyncEngine implements SyncHost {
       if (!seen.has(dev)) this.remoteSignIns.delete(dev)
 
     const containers = this.signInContainers()
+    const before = this.data.signIns ?? emptySignInsState()
+    const probe = partial
+      ? probeHosts(before, containers, [...this.remoteSignIns.values()], this.visitedHosts())
+      : null
     let local: Map<string, SiteSignIn> | null = null
     try {
-      local = await this.readJar(containers, now)
+      local = await this.readJar(containers, now, probe)
     } catch {
       // A jar that cannot be read this round publishes nothing new and takes nothing in: a
       // half-read jar would look like sign-outs.
@@ -2348,20 +2386,35 @@ export class SyncEngine implements SyncHost {
     }
     const result = reconcile({
       local,
-      state: this.data.signIns ?? emptySignInsState(),
+      state: before,
       remotes: [...this.remoteSignIns.values()],
       containers: new Set(containers),
       canApply,
+      partial,
       now
     })
     let state = result.state
+    if (partial && local) state = rememberHosts(state, local.values())
     if (result.apply.length && siteData.replaceSiteCookies) {
       for (const entry of result.apply) {
-        await siteData.replaceSiteCookies(entry.container, entry.site, entry.cookies).catch(() => 0)
+        const hosts = partial ? (probe?.get(entry.container) ?? []) : undefined
+        await siteData
+          .replaceSiteCookies(entry.container, entry.site, entry.cookies, {
+            merge: entry.merge === true,
+            hosts
+          })
+          .catch(() => 0)
       }
+      if (partial) state = rememberHosts(state, result.apply)
       let after: Map<string, SiteSignIn> | null = null
       try {
-        after = await this.readJar(containers, now)
+        after = await this.readJar(
+          containers,
+          now,
+          partial
+            ? probeHosts(state, containers, [...this.remoteSignIns.values()], this.visitedHosts())
+            : null
+        )
       } catch {
         after = null
       }

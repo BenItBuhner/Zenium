@@ -27,6 +27,22 @@ export const MAX_COOKIE_VALUE = 4096
 const SAME_SITE = new Set(['unspecified', 'no_restriction', 'lax', 'strict'])
 
 /**
+ * What no cookie name, value or path may hold: a `;` (it would end the pair and start an
+ * attribute of the sender's choosing in a `Set-Cookie` header, such as `Domain=` or `Path=`) or
+ * a control character (a line break would end the header). Engines refuse such cookies anyway;
+ * refusing them here keeps a peer's document or a bundle from writing a header of its own.
+ */
+const UNSAFE = {
+  test(text: string): boolean {
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i)
+      if (code < 0x20 || code === 0x7f || code === 0x3b) return true
+    }
+    return false
+  }
+}
+
+/**
  * Names of analytics and advertising cookies: they change on every page load and sign nobody in,
  * so syncing them would only rewrite the sign-ins document all day (and spread tracking ids).
  */
@@ -75,7 +91,10 @@ export function readPortableCookie(raw: unknown, nowMs = Date.now()): PortableCo
   const domain = r.domain.trim().toLowerCase()
   if (!domain || !/^\.?[a-z0-9.-]+$/.test(domain) || domain.replace(/^\./, '') === '') return null
   if (r.value.length > MAX_COOKIE_VALUE || r.name.length > 256) return null
-  const path = typeof r.path === 'string' && r.path.startsWith('/') ? r.path : '/'
+  if (UNSAFE.test(r.name) || UNSAFE.test(r.value) || r.name.includes('=')) return null
+  const path =
+    typeof r.path === 'string' && r.path.startsWith('/') && r.path.length <= 1024 ? r.path : '/'
+  if (UNSAFE.test(path)) return null
   const out: PortableCookie = {
     name: r.name,
     value: r.value,
@@ -127,4 +146,72 @@ export function setCookieHeader(cookie: PortableCookie): string {
   else if (cookie.sameSite === 'strict') parts.push('SameSite=Strict')
   else if (cookie.sameSite === 'no_restriction') parts.push('SameSite=None')
   return parts.join('; ')
+}
+
+/**
+ * One line of Android WebView's `CookieManagerCompat.getCookieInfo` – Chromium's
+ * `CanonicalCookie::BuildCookieAttributesLine`: `name=value; domain=.x.com; path=/; expires=…;
+ * secure; httponly; samesite=lax` – as a cookie, or null. Chromium writes the cookie's own
+ * domain: with a leading dot for a domain cookie, without one for a host-only cookie. A line
+ * without a domain is host-only on `host` (the address it was read from). Partitioned cookies
+ * are left out: they belong to an embedding site, not to a sign-in.
+ */
+export function parseCookieInfoLine(
+  line: string,
+  host: string,
+  nowMs = Date.now()
+): PortableCookie | null {
+  if (typeof line !== 'string' || line.length > MAX_COOKIE_VALUE + 2048) return null
+  const parts = line.split(';')
+  const pair = parts.shift() ?? ''
+  const eq = pair.indexOf('=')
+  // Chromium writes a nameless cookie as its bare value: nothing a sign-in is made of.
+  if (eq <= 0) return null
+  const raw: Record<string, unknown> = {
+    name: pair.slice(0, eq).trim(),
+    value: pair.slice(eq + 1).trim(),
+    path: '/',
+    secure: false,
+    httpOnly: false
+  }
+  let domain: string | null = null
+  for (const part of parts) {
+    const at = part.indexOf('=')
+    const key = (at < 0 ? part : part.slice(0, at)).trim().toLowerCase()
+    const val = at < 0 ? '' : part.slice(at + 1).trim()
+    if (key === 'domain') domain = val.toLowerCase()
+    else if (key === 'path') raw.path = val
+    else if (key === 'expires') {
+      const ms = Date.parse(val)
+      if (Number.isFinite(ms)) raw.expirationDate = Math.floor(ms / 1000)
+    } else if (key === 'secure') raw.secure = true
+    else if (key === 'httponly') raw.httpOnly = true
+    else if (key === 'partitioned') return null
+    else if (key === 'samesite') {
+      const v = val.toLowerCase()
+      raw.sameSite =
+        v === 'none'
+          ? 'no_restriction'
+          : v === 'lax'
+            ? 'lax'
+            : v === 'strict'
+              ? 'strict'
+              : 'unspecified'
+    }
+  }
+  const pageHost = host.trim().toLowerCase().replace(/^\.+/, '')
+  if (domain && domain.startsWith('.')) {
+    raw.domain = domain
+  } else {
+    raw.domain = domain || pageHost
+    raw.hostOnly = true
+  }
+  const cookie = readPortableCookie(raw, nowMs)
+  if (!cookie) return null
+  // Only cookies that this address receives: a host-only cookie of the host itself, or a domain
+  // cookie of the host or one of its parents.
+  const bare = cookie.domain.replace(/^\./, '')
+  if (cookie.hostOnly ? bare !== pageHost : !(pageHost === bare || pageHost.endsWith(`.${bare}`)))
+    return null
+  return cookie
 }

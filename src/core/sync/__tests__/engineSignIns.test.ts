@@ -30,7 +30,14 @@ class FakeJar implements SiteDataHost {
   private listeners = new Set<() => void>()
   replaced = 0
 
-  constructor(readonly readable = true) {}
+  /**
+   * `readable`: lists its whole jar (a computer); false: cannot read it at all (an old phone);
+   * 'probe': reads what each address receives (a phone with `getCookieInfo`).
+   */
+  constructor(readonly readable: boolean | 'probe' = true) {}
+
+  /** Every host asked since the set was last emptied. */
+  readonly probed = new Set<string>()
 
   jar(container = 'default'): Map<string, PortableCookie> {
     let jar = this.jars.get(container)
@@ -73,17 +80,32 @@ class FakeJar implements SiteDataHost {
   }
 
   get jarCookies(): SiteDataHost['jarCookies'] {
-    return this.readable ? async (container) => [...this.jar(container).values()] : undefined
+    return this.readable === true
+      ? async (container) => [...this.jar(container).values()]
+      : undefined
   }
+
+  get probeCookies(): SiteDataHost['probeCookies'] {
+    if (this.readable !== 'probe') return undefined
+    return async (container, hosts) => {
+      for (const h of hosts) this.probed.add(h)
+      return [...this.jar(container).values()].filter((c) => hosts.some((h) => receives(c, h)))
+    }
+  }
+
+  merged = 0
 
   async replaceSiteCookies(
     container: string,
     site: string,
-    cookies: PortableCookie[]
+    cookies: PortableCookie[],
+    options: { merge?: boolean } = {}
   ): Promise<number> {
     this.replaced += 1
+    if (options.merge) this.merged += 1
     const jar = this.jar(container)
-    for (const [k, c] of jar) if (cookieOfSite(c, site) && isSignInCookie(c)) jar.delete(k)
+    if (!options.merge)
+      for (const [k, c] of jar) if (cookieOfSite(c, site) && isSignInCookie(c)) jar.delete(k)
     for (const c of cookies) jar.set(cookieKey(c), c)
     return cookies.length
   }
@@ -92,6 +114,16 @@ class FakeJar implements SiteDataHost {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
+}
+
+/** Whether a request to `https://<host>/` carries the cookie. */
+function receives(c: PortableCookie, host: string): boolean {
+  const d = c.domain.replace(/^\./, '')
+  return c.hostOnly ? d === host : host === d || host.endsWith(`.${d}`)
+}
+
+function hostOnly(domain: string, name: string, value: string): PortableCookie {
+  return { ...cookie(domain, name, value), hostOnly: true }
 }
 
 async function pair(a: Device, b: Device): Promise<void> {
@@ -231,4 +263,99 @@ describe('sign-in sync, two engines', () => {
     await new Promise((r) => setTimeout(r, 6_300))
     expect(folderFiles('/drive').get(own)).not.toBe(before)
   }, 10_000)
+})
+
+describe('sign-in sync with a phone that reads its jar address by address', () => {
+  it('a sign-in made on the phone reaches the computer, merged into what the computer holds', async () => {
+    const desk = new FakeJar()
+    const phoneJar = new FakeJar('probe')
+    // The computer holds a cookie of the site under a path the phone would never ask about.
+    desk.put({ ...cookie('github.com', 'pref', 'desk-only'), path: '/settings' })
+    const a = withSignIns('Desk', desk)
+    const phone = withSignIns('Pixel', phoneJar)
+    await pair(a, phone)
+    await rounds(a, phone)
+    expect(phone.engine.status().signIns.canPublish).toBe(true)
+
+    // Signed in on the phone: an app host (host-only) and a domain cookie.
+    await new Promise((r) => setTimeout(r, 5))
+    phone.browser.history.visit('https://app.example.org/inbox', 'Inbox', null)
+    phoneJar.put(hostOnly('app.example.org', 'session', 'PHONE-SESSION'))
+    phoneJar.put(cookie('.example.org', 'logged_in', 'yes'))
+    phoneJar.put(cookie('github.com', 'user_session', 'PHONE-GH'))
+    await rounds(phone, a)
+    expect(desk.values('example.org')).toEqual(['logged_in=yes', 'session=PHONE-SESSION'])
+    // github.com was merged: the computer's own cookie stayed.
+    expect(desk.values('github.com')).toEqual(['pref=desk-only', 'user_session=PHONE-GH'])
+    expect(desk.merged).toBeGreaterThan(0)
+    // The phone's document is a partial one; the folder holds no value.
+    for (const text of folderFiles('/drive').values()) expect(text).not.toContain('PHONE-SESSION')
+
+    // Quiet afterwards: nothing bounces back and forth.
+    const replaced = desk.replaced + phoneJar.replaced
+    await rounds(a, phone)
+    await rounds(phone, a)
+    expect(desk.replaced + phoneJar.replaced).toBe(replaced)
+  })
+
+  it('a computer’s sign-in replaces the phone’s copy exactly, and a phone sign-out travels', async () => {
+    const desk = new FakeJar()
+    const phoneJar = new FakeJar('probe')
+    phoneJar.put(hostOnly('mail.x.com', 'old', 'stale'))
+    phoneJar.put(cookie('y.com', 'sid', 'keep'))
+    const a = withSignIns('Desk', desk)
+    const phone = withSignIns('Pixel', phoneJar)
+    phone.browser.history.visit('https://mail.x.com/', 'Mail', null)
+    phone.browser.history.visit('https://y.com/', 'Y', null)
+    await pair(a, phone)
+    await rounds(phone, a)
+    await new Promise((r) => setTimeout(r, 5))
+    desk.put(cookie('.x.com', 'sid', 'DESK'))
+    await rounds(a, phone)
+    // The phone holds exactly the computer's copy (which had taken the phone's first cookie in).
+    expect(phoneJar.values('x.com')).toEqual(desk.values('x.com'))
+    expect(phoneJar.values('x.com')).toContain('sid=DESK')
+
+    // Signed out of y.com on the phone (x.com stays): the computer is signed out of it too.
+    await rounds(a, phone)
+    expect(desk.values('y.com')).toEqual(['sid=keep'])
+    await new Promise((r) => setTimeout(r, 5))
+    phoneJar.drop('y.com')
+    await rounds(phone, a)
+    expect(desk.values('y.com')).toEqual([])
+    expect(desk.values('x.com')).toContain('sid=DESK')
+  })
+
+  it('clearing the phone’s history does not look like signing out everywhere', async () => {
+    const desk = new FakeJar()
+    const phoneJar = new FakeJar('probe')
+    const a = withSignIns('Desk', desk)
+    const phone = withSignIns('Pixel', phoneJar)
+    await pair(a, phone)
+    await rounds(a, phone)
+    await new Promise((r) => setTimeout(r, 5))
+    phone.browser.history.visit('https://deep.sub.site.net/a', 'A', null)
+    phoneJar.put(hostOnly('deep.sub.site.net', 'sid', 'P'))
+    await rounds(phone, a)
+    expect(desk.values('site.net')).toEqual(['sid=P'])
+    phone.browser.history.clear()
+    phoneJar.probed.clear()
+    await rounds(phone, a)
+    await rounds(phone, a)
+    expect(phoneJar.probed.has('deep.sub.site.net')).toBe(true)
+    expect(desk.values('site.net')).toEqual(['sid=P'])
+  })
+
+  it('a phone whose WebView cannot read attributes only receives', async () => {
+    const desk = new FakeJar()
+    const phoneJar = new FakeJar('probe')
+    Object.defineProperty(phoneJar, 'probeCookies', { value: async () => null })
+    desk.put(cookie('x.com', 'sid', 'one'))
+    const a = withSignIns('Desk', desk)
+    const phone = withSignIns('Pixel', phoneJar)
+    await pair(a, phone)
+    await rounds(a, phone)
+    expect(phoneJar.values('x.com')).toEqual(['sid=one'])
+    expect(folderFiles('/drive').has(signInsName(phone.engine.status().deviceId))).toBe(false)
+  })
 })

@@ -35,7 +35,10 @@ export interface SignInBundle {
 }
 
 export type OpenFailure = 'malformed' | 'not-for-this-device' | 'expired'
-export type OpenResult = { ok: true; bundle: SignInBundle } | { ok: false; reason: OpenFailure }
+export type OpenResult =
+  /** `sealedTo`: whose key opened it – the user's devices' (only they can seal one) or this browser's own (anyone can). */
+  | { ok: true; bundle: SignInBundle; sealedTo: 'devices' | 'key' }
+  | { ok: false; reason: OpenFailure }
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -109,6 +112,7 @@ export async function openBundle(
 ): Promise<OpenResult> {
   const t = text.trim()
   let raw: unknown
+  let sealedTo: 'devices' | 'key' = 'devices'
   if (t.startsWith(DEVICES_PREFIX)) {
     if (!keys.devicesKey) return { ok: false, reason: 'not-for-this-device' }
     let envelope: unknown
@@ -124,6 +128,7 @@ export async function openBundle(
       return { ok: false, reason: 'not-for-this-device' }
     }
   } else if (t.startsWith(KEY_PREFIX)) {
+    sealedTo = 'key'
     const parts = t.slice(KEY_PREFIX.length).split('.')
     if (parts.length !== 3) return { ok: false, reason: 'malformed' }
     const own = await keys.ownKey()
@@ -148,7 +153,7 @@ export async function openBundle(
   if (!bundle) return { ok: false, reason: 'malformed' }
   if (!(now - bundle.createdAt <= BUNDLE_TTL_MS && bundle.createdAt <= now + 60_000))
     return { ok: false, reason: 'expired' }
-  return { ok: true, bundle }
+  return { ok: true, bundle, sealedTo }
 }
 
 function readBundle(raw: unknown, now: number): SignInBundle | null {

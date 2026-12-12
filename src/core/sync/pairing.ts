@@ -303,6 +303,11 @@ export class PairingDoor {
   private result(req: Record<string, unknown>): PairResponse {
     const attempt = this.attempt
     if (!attempt || req.session !== attempt.session) return json(409, { error: 'no-session' })
+    // Only the device that revealed the key may ask: the session id crossed the network in the
+    // clear, and a bystander who repeated it must not be able to take the answer away (the
+    // sealed link code would be useless to them, but the real joiner would never get it).
+    if (!attempt.peerKey || !provesKey(req.proof, attempt.session, attempt.peerKey, attempt.keys))
+      return json(403, { error: 'proof' })
     if (attempt.decision === 'denied') {
       this.attempt = null
       return json(200, { state: 'denied' })
@@ -335,6 +340,37 @@ export class PairingDoor {
   private changed(): void {
     this.options.onChange?.(this.view())
   }
+}
+
+/**
+ * The joiner's proof that it holds the key it revealed: the session id sealed from its key to
+ * the computer's (`nacl.box`), with a fresh nonce each time.
+ */
+export function sessionProof(
+  session: string,
+  hostKey: Uint8Array,
+  joinerSecret: Uint8Array
+): { nonce: string; box: string } {
+  const nonce = nacl.randomBytes(nacl.box.nonceLength)
+  return {
+    nonce: b64(nonce),
+    box: b64(nacl.box(encoder.encode(session), nonce, hostKey, joinerSecret))
+  }
+}
+
+function provesKey(
+  proof: unknown,
+  session: string,
+  peerKey: Uint8Array,
+  keys: nacl.BoxKeyPair
+): boolean {
+  if (!proof || typeof proof !== 'object') return false
+  const p = proof as Record<string, unknown>
+  const nonce = unb64(p.nonce, nacl.box.nonceLength)
+  const box = unb64(p.box)
+  if (!nonce || !box || box.length > 256) return false
+  const opened = nacl.box.open(box, nonce, peerKey, keys.secretKey)
+  return opened !== null && bytesEqual(opened, encoder.encode(session))
 }
 
 // ---------------------------------------------------------------------------
@@ -459,10 +495,17 @@ export async function joinDoor(options: JoinOptions): Promise<JoinResult> {
   const pollMs = options.pollMs ?? 1_000
   while (Date.now() < deadline) {
     if (signal?.aborted) return { ok: false, problem: 'cancelled' }
-    const answer = await call(fetch, url, 'result', { session }, signal)
+    const answer = await call(
+      fetch,
+      url,
+      'result',
+      { session, proof: sessionProof(session, hostKey, keys.secretKey) },
+      signal
+    )
     if (signal?.aborted) return { ok: false, problem: 'cancelled' }
     if (answer?.status === 410) return { ok: false, problem: 'closed' }
     if (answer && answer.status === 409) return { ok: false, problem: 'timeout' }
+    if (answer && answer.status === 403) return { ok: false, problem: 'tampered' }
     const state = answer?.data.state
     if (state === 'denied') return { ok: false, problem: 'denied' }
     if (state === 'allowed') {

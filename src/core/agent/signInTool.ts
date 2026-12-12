@@ -55,6 +55,49 @@ function announce(ctx: ToolContext, message: string): void {
   ctx.browser.toast(message, 'info')
 }
 
+/** Whether this browser can read its sign-ins: the whole jar, or address by address (the phone). */
+function canRead(ctx: ToolContext): boolean {
+  const siteData = ctx.browser.platform.siteData
+  return Boolean(siteData?.jarCookies || siteData?.probeCookies)
+}
+
+/** The hosts of what the user visited lately, plus `extra`: where a phone looks for sign-ins. */
+function probeList(ctx: ToolContext, extra: string[] = []): string[] {
+  const hosts = new Set(extra)
+  for (const entry of ctx.browser.history.recent(1_200)) {
+    if (hosts.size >= 400) break
+    try {
+      const url = new URL(entry.url)
+      if (url.protocol === 'https:' || url.protocol === 'http:') hosts.add(url.hostname)
+    } catch {
+      /* not a web address */
+    }
+  }
+  return [...hosts]
+}
+
+/** The container's sign-ins by site, or null where this browser cannot read them. */
+async function readSignIns(
+  ctx: ToolContext,
+  container: string,
+  site?: string
+): Promise<ReturnType<typeof groupJar> | null> {
+  const siteData = ctx.browser.platform.siteData
+  if (siteData?.jarCookies) return groupJar(container, await siteData.jarCookies(container))
+  if (!siteData?.probeCookies) return null
+  const extra = site ? [site, `www.${site}`] : []
+  const hosts = probeList(ctx, extra).filter((h) => !site || h === site || h.endsWith(`.${site}`))
+  const jar = await siteData.probeCookies(container, hosts)
+  return jar ? groupJar(container, jar) : null
+}
+
+/** A short, checkable form of a public key for the user's prompt (`ab12 cd34`). */
+function keyFingerprint(key: Uint8Array): string {
+  let hex = ''
+  for (const b of key.subarray(0, 4)) hex += b.toString(16).padStart(2, '0')
+  return `${hex.slice(0, 4)} ${hex.slice(4)}`
+}
+
 export const zenSignIns: AgentTool = {
   signIns: true,
   definition: {
@@ -97,10 +140,11 @@ export const zenSignIns: AgentTool = {
       return text(publicKeyText(await deviceKey(secrets)))
     }
     if (action === 'list') {
-      if (!siteData?.jarCookies) return textError('This browser cannot list its sign-ins.')
+      if (!canRead(ctx)) return textError('This browser cannot list its sign-ins.')
       const container = containerOf(ctx, args)
       if (!container) return textError('No such container.')
-      const sites = groupJar(container, await siteData.jarCookies(container))
+      const sites = await readSignIns(ctx, container)
+      if (!sites) return textError('This browser cannot list its sign-ins.')
       if (!sites.size) return text('Not signed in to any site in this container.')
       return text(
         [...sites.values()]
@@ -112,14 +156,12 @@ export const zenSignIns: AgentTool = {
       )
     }
     if (action === 'export') {
-      if (!siteData?.jarCookies) return textError('This browser cannot export sign-ins.')
+      if (!canRead(ctx)) return textError('This browser cannot export sign-ins.')
       const site = normalizeSite(arg(args, 'site', 'domain', 'url') ?? '')
       if (!site) return textError('Name a site, such as {"site":"github.com"}.')
       const container = containerOf(ctx, args)
       if (!container) return textError('No such container.')
-      const entry = groupJar(container, await siteData.jarCookies(container)).get(
-        signInKey(container, site)
-      )
+      const entry = (await readSignIns(ctx, container, site))?.get(signInKey(container, site))
       if (!entry?.cookies.length) return textError(`This browser is not signed in to ${site}.`)
       const bundle: SignInBundle = {
         site,
@@ -141,6 +183,20 @@ export const zenSignIns: AgentTool = {
         const recipient = readPublicKey(to)
         if (!recipient)
           return textError('"to" must be "devices" or a public key from {"action":"key"}.')
+        // A key is anybody's: a page could talk an agent into sealing the user's sign-in to its
+        // own key. Only the user can say this key is another browser of theirs.
+        const allowed = await ctx.browser.platform.dialogs
+          .confirm({
+            message: `Let AI agent "${name}" send your sign-in to ${site} to another browser?`,
+            detail: `The agent wants to seal your ${site} sign-in to a browser outside your sync, whose key starts ${keyFingerprint(recipient)}. Whoever holds that browser can use your account on ${site}. Allow only if that browser is yours: in it, the agent's "key" action shows the same first eight characters.`,
+            okLabel: 'Allow',
+            cancelLabel: "Don't allow"
+          })
+          .catch(() => false)
+        if (!allowed)
+          return textError(
+            `The user did not allow sending the ${site} sign-in to that key. Seal it to "devices" instead, or ask the user.`
+          )
         sealed = sealToKey(bundle, recipient)
       }
       announce(ctx, `AI agent "${name}" exported your sign-in to ${site}`)
@@ -170,6 +226,19 @@ export const zenSignIns: AgentTool = {
       }
       const { bundle } = opened
       if (!bundle.cookies.length) return textError('That bundle carries no usable cookies.')
+      if (opened.sealedTo === 'key') {
+        // Anyone who knows this browser's public key can seal a bundle to it: one from outside
+        // the user's sync could sign this browser in to someone else's account.
+        const allowed = await ctx.browser.platform.dialogs
+          .confirm({
+            message: `Sign in to ${bundle.site} with a sign-in AI agent "${name}" brought?`,
+            detail: `It comes from ${bundle.from ? `"${bundle.from}", ` : ''}a browser outside your sync, so this browser cannot tell whose account it is. Allow only if you asked the agent to bring your own ${bundle.site} sign-in here.`,
+            okLabel: 'Sign in',
+            cancelLabel: "Don't sign in"
+          })
+          .catch(() => false)
+        if (!allowed) return textError(`The user did not allow signing in to ${bundle.site}.`)
+      }
       const set = await siteData.replaceSiteCookies(container, bundle.site, bundle.cookies)
       announce(
         ctx,
