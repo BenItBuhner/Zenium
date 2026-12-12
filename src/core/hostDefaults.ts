@@ -225,7 +225,17 @@ export class NoSync implements SyncHost {
       accountLink: null,
       accountLinkFailure: null,
       accountSignedOut: false,
-      hub: { available: false, running: false, urls: [] }
+      hub: { available: false, running: false, urls: [] },
+      signIns: {
+        canPublish: false,
+        canReceive: false,
+        sites: 0,
+        lastReceivedAt: null,
+        lastReceivedCount: 0
+      },
+      pairing: null,
+      joining: null,
+      pairingAvailable: { open: false, join: false }
     }
   }
 
@@ -234,6 +244,24 @@ export class NoSync implements SyncHost {
   }
 
   async stopSharing(): Promise<void> {}
+
+  async subkey(): Promise<Uint8Array | null> {
+    return null
+  }
+
+  async openPairing(): Promise<{ ok: boolean }> {
+    return { ok: false }
+  }
+
+  closePairing(): void {}
+
+  async decidePairing(): Promise<void> {}
+
+  async findNearby(): Promise<void> {}
+
+  async joinNearby(): Promise<void> {}
+
+  cancelJoin(): void {}
 
   async link(): Promise<SyncLinkResult> {
     return { ok: false, problem: 'unavailable' }

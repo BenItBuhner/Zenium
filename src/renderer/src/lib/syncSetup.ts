@@ -1,5 +1,6 @@
 import type {
   AccountErrorKind,
+  SyncJoinProblem,
   SyncLinkProblem,
   HostCapabilities,
   SyncAccountLinkFailure,
@@ -254,8 +255,65 @@ export const SYNC_COPY = {
   linkRefused: 'The other device no longer accepts that code. Show a new one there.',
   linkWrongKey: 'That code does not open the data on the other device. Show a new one there.',
   linkSecrets: 'This device could not keep the link safely. Try again.',
-  linkUnavailable: 'This device cannot join with a code.'
+  linkUnavailable: 'This device cannot join with a code.',
+  // Pair nearby with no QR code (`core/sync/pairing.ts`): the door and the search.
+  nearbyOpen: 'Add a nearby device',
+  nearbyOpenHint: 'No code to scan: your other device finds this computer on the same Wi-Fi.',
+  nearbyOpenAction: 'Add…',
+  nearbyOpenTitle: 'Add a nearby device',
+  nearbyOpenDescription:
+    'On the other device, open Zenium › Settings › Sync › Find a nearby computer and choose this one.',
+  nearbyWaiting: 'Waiting for your other device…',
+  nearbyConfirm: (name: string) => `${name} wants to sync with this computer.`,
+  nearbyCompare: 'Allow only if your other device shows the same number:',
+  nearbyAllow: 'Allow',
+  nearbyDeny: 'Don’t allow',
+  nearbySending: 'Linking…',
+  nearbyPaired: 'Linked. Your devices now sync over Wi-Fi.',
+  nearbyClosed: 'This computer stopped waiting. Open it again to add a device.',
+  nearbyAttempts: 'Too many tries. Open it again to add a device.',
+  nearbyFailedOpen:
+    'This computer could not wait for devices. Check that Zenium is allowed on the network and try again.',
+  nearbyFind: 'Find a nearby computer',
+  nearbyFindHint: 'Join a computer on the same Wi-Fi. No code to scan.',
+  nearbyFindAction: 'Find…',
+  nearbyFindTitle: 'Find a nearby computer',
+  nearbyFindDescription:
+    'On your computer, open Zenium › Settings › Sync › Add a nearby device first.',
+  nearbySearching: 'Looking on this Wi-Fi…',
+  nearbyPick: 'Choose your computer:',
+  nearbyConnecting: (name: string) => `Connecting to ${name}…`,
+  nearbyCheck: (name: string) => `On ${name}, check that it shows the same number and press Allow:`,
+  nearbyLinking: 'Linking…',
+  nearbyDone: (name: string) => `Linked to ${name}.`,
+  nearbySearchAgain: 'Search again',
+  signInsHint:
+    'Stay signed in to sites on your other devices. Sealed with a key only your devices hold.'
 } as const
+
+/** Why joining a nearby computer did not work, in the page's words. */
+export function joinProblemLine(problem: SyncJoinProblem): string {
+  switch (problem) {
+    case 'none-found':
+      return 'No computer was found. On your computer, open Settings › Sync › Add a nearby device, and check both are on the same Wi-Fi.'
+    case 'unreachable':
+      return 'That computer did not answer. Check that both are on the same Wi-Fi.'
+    case 'closed':
+      return 'That computer is no longer waiting. Open Add a nearby device there again.'
+    case 'busy':
+      return 'That computer is busy with another device. Try again in a moment.'
+    case 'denied':
+      return 'The computer did not allow this device.'
+    case 'timeout':
+      return 'Nobody answered on the computer in time. Try again.'
+    case 'tampered':
+      return 'The connection was not safe, so nothing was shared. Try again on a network you trust.'
+    case 'link-failed':
+      return 'Paired, but the computer’s sync could not be reached. Try again.'
+    case 'unavailable':
+      return 'This device cannot look for nearby computers.'
+  }
+}
 
 /** Why a link code did not work, in the page's words. */
 export function linkProblemLine(problem: SyncLinkProblem): string {
@@ -380,7 +438,10 @@ export const SYNC_SCOPES: ReadonlyArray<{
   // settings travel with Settings and each space's theme with Spaces – so the row says what it
   // moves. No hint, as with Boosts (the lead's rule: a hint never restates the name). DRAFT
   // until the lead approves the label.
-  { key: 'mods', label: 'Mods' }
+  { key: 'mods', label: 'Mods' },
+  // Sign-ins (`core/sync/signIns.ts`): the cookies that keep the user signed in to sites. Zenium's
+  // own type, off by default, so it closes the list with the hint that says what it carries.
+  { key: 'signIns', label: 'Sign-ins', hint: SYNC_COPY.signInsHint }
 ]
 
 /**

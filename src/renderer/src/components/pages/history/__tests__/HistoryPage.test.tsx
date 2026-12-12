@@ -233,7 +233,8 @@ function sync(enabled: boolean, openTabs = true): SyncStatus {
       history: true,
       readingList: true,
       mods: true,
-      extensions: true
+      extensions: true,
+      signIns: false
     },
     lastSyncAt: enabled ? NOW - 60_000 : null,
     lastError: null,
@@ -251,7 +252,17 @@ function sync(enabled: boolean, openTabs = true): SyncStatus {
     accountLink: null,
     accountLinkFailure: null,
     accountSignedOut: false,
-    hub: { available: false, running: false, urls: [] }
+    hub: { available: false, running: false, urls: [] },
+    signIns: {
+      canPublish: false,
+      canReceive: false,
+      sites: 0,
+      lastReceivedAt: null,
+      lastReceivedCount: 0
+    },
+    pairing: null,
+    joining: null,
+    pairingAvailable: { open: false, join: false }
   }
 }
 

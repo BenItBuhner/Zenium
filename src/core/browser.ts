@@ -4473,6 +4473,13 @@ export class Browser {
       'sync.stopSharing': () => this.sync.stopSharing(),
       'sync.link': ({ code, deviceName, scope }, win) =>
         this.sync.link(code, deviceName, scope, win),
+      'sync.openPairing': (_a, win) => this.sync.openPairing(win),
+      'sync.closePairing': () => this.sync.closePairing(),
+      'sync.decidePairing': ({ allow }) => this.sync.decidePairing(allow),
+      'sync.findNearby': () => this.sync.findNearby(),
+      'sync.joinNearby': ({ url, deviceName, scope }, win) =>
+        this.sync.joinNearby(url, deviceName, scope, win),
+      'sync.cancelJoin': () => this.sync.cancelJoin(),
       'sync.testWebDav': (credentials) => this.sync.testWebDav(credentials),
       'sync.setWebDavPassword': ({ password }) => this.sync.setWebDavPassword(password),
       'sync.accountSignIn': (_a, win) => this.sync.startAccountLink(win),

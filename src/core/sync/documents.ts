@@ -13,10 +13,11 @@ import type { SyncTransport } from './transport'
  *   `<deviceId>.history.<seq>.zenpage`   one page of the device's history stream (`history.ts`)
  *   `<deviceId>.tabs.zenpage`             the device's open tabs, rewritten as they change (`openTabs.ts`)
  *   `<targetId>.inbox.<sendId>.zenpage`   a tab sent TO `targetId`; the target opens it and removes the file
+ *   `<deviceId>.signins.zenpage`          the device's sign-ins (`signIns.ts`), under the sign-ins key
  */
 export const DOCUMENT_EXT = '.zenpage'
 
-export type SyncDocumentKind = 'history' | 'open-tabs' | 'send-tab'
+export type SyncDocumentKind = 'history' | 'open-tabs' | 'send-tab' | 'sign-ins'
 
 export interface SyncDocument {
   kind: SyncDocumentKind
@@ -41,6 +42,16 @@ export function openTabsName(deviceId: string): string {
 
 export function inboxName(targetId: string, sendId: string): string {
   return `${safeId(targetId)}.inbox.${safeId(sendId)}${DOCUMENT_EXT}`
+}
+
+export function signInsName(deviceId: string): string {
+  return `${safeId(deviceId)}.signins${DOCUMENT_EXT}`
+}
+
+/** `<deviceId>.signins.zenpage` → the (reduced) device id. */
+export function parseSignInsName(name: string): string | null {
+  const m = /^([a-zA-Z0-9_-]+)\.signins\.zenpage$/.exec(name)
+  return m ? m[1] : null
 }
 
 /** `<deviceId>.history.<seq>.zenpage` → the (reduced) device id and the page's sequence number. */
@@ -83,7 +94,10 @@ export function parseDocument(text: string): SyncDocument | null {
   if (
     !raw ||
     typeof raw !== 'object' ||
-    (raw.kind !== 'history' && raw.kind !== 'open-tabs' && raw.kind !== 'send-tab') ||
+    (raw.kind !== 'history' &&
+      raw.kind !== 'open-tabs' &&
+      raw.kind !== 'send-tab' &&
+      raw.kind !== 'sign-ins') ||
     typeof raw.deviceId !== 'string' ||
     typeof raw.updatedAt !== 'number' ||
     !isEnvelope(raw.envelope)

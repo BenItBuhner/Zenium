@@ -1440,6 +1440,10 @@ export function createPreviewBridge(): NativeBridge {
       return res.json()
     },
     'sync.fetchAbort': () => undefined,
+    // Pairing nearby: the preview has no mDNS; its address is the dev machine's stand-in LAN.
+    'sync.nearbyAddresses': () => [],
+    'sync.nearbyBrowse': () => [],
+    'site.setCookies': ({ cookies }) => ({ set: Array.isArray(cookies) ? cookies.length : 0 }),
     // The Keystore's stand-in: the WebDAV app password (or a link code's token) in localStorage.
     'secrets.get': ({ key }) => localStorage.getItem(`${STORAGE_PREFIX}secret:${String(key)}`),
     'secrets.set': ({ key, value }) =>

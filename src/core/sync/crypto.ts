@@ -93,6 +93,27 @@ async function importKey(key: Uint8Array): Promise<CryptoKey> {
   return subtle().importKey('raw', plain(key), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt'])
 }
 
+/**
+ * A key of its own for one kind of data, derived from the sync key (HKDF-SHA-256 under `label`):
+ * the sign-ins document is sealed with one, so a flaw that exposed one kind's key would not open
+ * the others, and the sync key itself never encrypts two kinds of data.
+ */
+export async function deriveSubkey(key: Uint8Array, label: string): Promise<Uint8Array> {
+  if (key.length !== SYNC_KEY_BYTES) throw new Error('the sync key must be 32 bytes')
+  const base = await subtle().importKey('raw', plain(key), 'HKDF', false, ['deriveBits'])
+  const bits = await subtle().deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: plain(encoder.encode('zenium-sync-subkey')),
+      info: plain(encoder.encode(label))
+    },
+    base,
+    SYNC_KEY_BYTES * 8
+  )
+  return new Uint8Array(bits)
+}
+
 export async function encryptJson(
   key: Uint8Array,
   saltB64: string,

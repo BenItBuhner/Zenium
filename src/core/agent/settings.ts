@@ -26,6 +26,7 @@ export function sanitizeAgentSettings(
       : [],
     defaultMode: mode,
     allowScripts: typeof r.allowScripts === 'boolean' ? r.allowScripts : d.allowScripts,
-    showCursor: typeof r.showCursor === 'boolean' ? r.showCursor : d.showCursor
+    showCursor: typeof r.showCursor === 'boolean' ? r.showCursor : d.showCursor,
+    signIns: typeof r.signIns === 'boolean' ? r.signIns : d.signIns
   }
 }

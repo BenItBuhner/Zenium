@@ -60,6 +60,44 @@ class SiteData {
     }
 
     /**
+     * Set cookies another of the user's devices signed in with (sign-in sync,
+     * `core/sync/signIns.ts`): each `{ url, header }` is one `Set-Cookie` header the core wrote
+     * from the cookie's attributes. Replies `{ set }` once every write has landed and the jar is
+     * flushed. The values never leave this method.
+     */
+    fun setCookies(containerId: String, cookies: JSONArray, reply: (Any?) -> Unit) {
+        val jar = Profiles.cookieManager(containerId)
+        val count = cookies.length().coerceAtMost(500)
+        if (count == 0) {
+            reply(json("set" to 0))
+            return
+        }
+        var pending = count
+        var set = 0
+        for (i in 0 until count) {
+            val entry = cookies.optJSONObject(i)
+            val url = entry?.optString("url").orEmpty()
+            val header = entry?.optString("header").orEmpty()
+            if (!url.startsWith("http") || header.isEmpty()) {
+                if (--pending == 0) {
+                    jar.flush()
+                    reply(json("set" to set))
+                }
+                continue
+            }
+            jar.setCookie(url, header) { ok ->
+                main.post {
+                    if (ok) set++
+                    if (--pending == 0) {
+                        jar.flush()
+                        reply(json("set" to set))
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Quota-managed storage of `site` (IndexedDB, Cache API, …): the origins of the site that
      * hold data and their summed usage. Web Storage is not quota-managed on Android; the page
      * itself reports that part.

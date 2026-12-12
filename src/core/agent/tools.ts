@@ -40,6 +40,7 @@ import {
   titleOf
 } from './util'
 import type { ZenWindow } from '../window'
+import { zenSignIns } from './signInTool'
 
 export { looksLikeStatements }
 
@@ -76,6 +77,8 @@ export interface AgentTool {
    * `HostCapabilities.agentPrompts`), or file choosers among them.
    */
   needs?: 'agentDialogs' | 'agentDialogPolicy' | 'agentPrompts' | 'fileUpload'
+  /** Moves sign-ins (`zen_signins`) – hidden unless the user allows it in Settings. */
+  signIns?: boolean
   run(ctx: ToolContext, args: Record<string, unknown>): Promise<ToolResult>
 }
 
@@ -2961,7 +2964,8 @@ export const AGENT_TOOLS: AgentTool[] = [
   zenSession,
   zenSpaces,
   zenMode,
-  zenHistory
+  zenHistory,
+  zenSignIns
 ]
 
 const ALL_PROMPT_KINDS: readonly AgentPromptKind[] = [

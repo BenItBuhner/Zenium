@@ -86,6 +86,8 @@ import type { QuitHoldPanel } from '../shared/quitHoldPanel'
 import type { CaptionColors } from '../shared/theme'
 import type { KeyInput } from '../shared/shortcuts'
 import type { SiteCertificate, SiteCookie } from '../shared/siteInfo'
+import type { PortableCookie } from '../shared/portableCookie'
+import type { NearbyDoor, PairResponse } from './sync/pairing'
 import type { ChromiumBrowser } from './import/locations'
 import type {
   ByteSource,
@@ -2203,6 +2205,22 @@ export interface SiteDataHost {
    * without the reading leave it out: the viewer then lists the permissions' origins alone.
    */
   listOrigins?(containerId: string, probe: string[]): Promise<SiteDataOriginReading[]>
+  /**
+   * Every cookie of the container's jar, values included – the one path where values cross this
+   * boundary, for sign-in sync and an agent's sign-in hand-off, both of which encrypt them before
+   * they leave the device (`core/sync/signIns.ts`, `core/agent/signInTransfer.ts`). Hosts that
+   * cannot enumerate their jar (Android's `CookieManager`) leave it out: they take sign-ins in
+   * and publish none.
+   */
+  jarCookies?(containerId: string): Promise<PortableCookie[]>
+  /**
+   * Make `site`'s cookies in the container exactly `cookies` (sign-ins from another device): the
+   * site's cookies not among them removed, the others set. An empty list signs the site out.
+   * Analytics cookies the user's jar holds for the site may stay. Resolves with how many were set.
+   */
+  replaceSiteCookies?(containerId: string, site: string, cookies: PortableCookie[]): Promise<number>
+  /** Fire when any container's cookies changed (debounced by the caller); returns the unsubscribe. */
+  watchCookies?(listener: () => void): () => void
 }
 
 export interface AppHost {
@@ -2576,6 +2594,19 @@ export interface SyncHost {
   linkCode(win: ZenWindow): Promise<SyncLinkCodeResult>
   /** Stop serving the sync folder to the local network. */
   stopSharing(): Promise<void>
+  /**
+   * A key of its own derived from the sync key under `label` (`deriveSubkey`), or null while
+   * sync is off: what an agent's sign-in bundle is sealed with, so only the user's devices open it.
+   */
+  subkey(label: string): Promise<Uint8Array | null>
+  /** Open this computer's pairing door (`core/sync/pairing.ts`). */
+  openPairing(win: ZenWindow): Promise<{ ok: boolean }>
+  closePairing(): void
+  decidePairing(allow: boolean): Promise<void>
+  /** Look for open doors nearby, then pair with one and join its sync. */
+  findNearby(): Promise<void>
+  joinNearby(url: string, deviceName: string, scope: SyncScope, win: ZenWindow): Promise<void>
+  cancelJoin(): void
   /** Join the sync of the device whose link code this is. */
   link(code: string, deviceName: string, scope: SyncScope, win: ZenWindow): Promise<SyncLinkResult>
   flushSync(): void
@@ -2660,6 +2691,29 @@ export interface SyncPlatformHost {
    * only): serves a folder's `zenium-sync` directory to the local network. Absent on Android.
    */
   hub?: SyncHubHost
+  /**
+   * Pairing over the local network with no QR code (`core/sync/pairing.ts`): the computer opens
+   * a door other devices find; every host with `fetch` can knock on one.
+   */
+  pairing?: SyncPairingHost
+}
+
+export interface SyncPairingHost {
+  /**
+   * Serve the door's calls on the network and announce it (mDNS) until `close`; the port bound.
+   * Absent on a host that only joins (the phone).
+   */
+  open?(
+    name: string,
+    handler: (call: string, body: string) => Promise<PairResponse>
+  ): Promise<{
+    port: number
+  }>
+  close?(): Promise<void>
+  /** This device's IPv4 addresses now (the knock covers their networks). */
+  addresses(): Promise<string[]>
+  /** Doors announced by mDNS within `timeoutMs`; hosts without mDNS leave it out. */
+  browse?(timeoutMs: number): Promise<NearbyDoor[]>
 }
 
 export interface SyncHubHost {

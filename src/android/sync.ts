@@ -1,4 +1,5 @@
-import type { SyncFetch, SyncPlatformHost, SyncTransport } from '../core/platform'
+import type { SyncFetch, SyncPairingHost, SyncPlatformHost, SyncTransport } from '../core/platform'
+import type { NearbyDoor } from '../core/sync/pairing'
 import type { SyncDeviceKind } from '../shared/types'
 import { SyncFolderLostError } from '../core/sync/transport'
 import type { Bridge } from './bridge'
@@ -95,6 +96,8 @@ export class AndroidSyncHost implements SyncPlatformHost {
    * Kotlin side is built until the engine's first request.
    */
   readonly fetch: SyncFetch
+  /** Find a computer's pairing door nearby (`Nearby.kt`); the phone never opens one itself. */
+  readonly pairing: SyncPairingHost
 
   constructor(
     private readonly bridge: Bridge,
@@ -103,6 +106,7 @@ export class AndroidSyncHost implements SyncPlatformHost {
     private readonly largeScreen = false
   ) {
     this.fetch = androidSyncFetch(bridge)
+    this.pairing = new AndroidPairing(bridge)
   }
 
   async chooseFolder(): Promise<string | null> {
@@ -140,5 +144,29 @@ export class AndroidSyncHost implements SyncPlatformHost {
   /** The activity's resumes, for the Zenium account's version poll (the folder transport has its own). */
   onForeground(listener: () => void): () => void {
     return this.signal.subscribe(listener)
+  }
+}
+
+/** The phone's side of pairing nearby: its own addresses and an mDNS browse, both from Kotlin. */
+export class AndroidPairing implements SyncPairingHost {
+  constructor(private readonly bridge: Bridge) {}
+
+  async addresses(): Promise<string[]> {
+    const raw = await this.bridge.call<unknown>('sync.nearbyAddresses').catch(() => [])
+    return Array.isArray(raw) ? raw.filter((a): a is string => typeof a === 'string') : []
+  }
+
+  async browse(timeoutMs: number): Promise<NearbyDoor[]> {
+    const raw = await this.bridge.call<unknown>('sync.nearbyBrowse', { timeoutMs }).catch(() => [])
+    if (!Array.isArray(raw)) return []
+    return raw.flatMap((entry) => {
+      const e = entry as Record<string, unknown> | null
+      return e &&
+        typeof e.name === 'string' &&
+        typeof e.url === 'string' &&
+        /^http:\/\//.test(e.url)
+        ? [{ name: e.name.slice(0, 60), url: e.url }]
+        : []
+    })
   }
 }

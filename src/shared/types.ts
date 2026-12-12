@@ -1378,6 +1378,15 @@ export interface SyncScope {
    */
   paymentMethods: boolean
   /**
+   * Sign-ins: the cookies that keep the user signed in to sites, per container, carried to the
+   * other devices inside the folder's end-to-end encryption under a key of their own
+   * (`core/sync/signIns.ts`). OFF by default – a copied sign-in is as good as the password – and
+   * turned on by the user per device. Analytics and ad cookies stay behind. A phone takes
+   * sign-ins in; it cannot list its own jar, so it publishes none. Absent on a `sync.json` older
+   * than the key, where the engine completes it with the default (off).
+   */
+  signIns: boolean
+  /**
    * Browsing history (ID-13 / HB-48): the device's visits and deletions as a stream the other
    * devices import into their own history, on by default as Chrome's is. Off, a device neither
    * publishes its visits nor takes the others' in. Absent on a `sync.json` older than the key.
@@ -1556,7 +1565,63 @@ export interface SyncStatus {
    * device on the same network reaches it at.
    */
   hub: SyncHubStatus
+  /**
+   * Sign-in sync (`core/sync/signIns.ts`): whether this host can read its cookie jar (publish)
+   * and set cookies (receive), how many sites it holds a sign-in for, and the last time sign-ins
+   * arrived from another device.
+   */
+  signIns: SyncSignInsStatus
+  /** This computer's pairing door ("Add a nearby device"), null while closed. */
+  pairing: SyncPairingDoor | null
+  /** This device joining a nearby computer ("Find a nearby computer"), null when not under way. */
+  joining: SyncJoining | null
+  /** Whether this host can open a pairing door, and whether it can look for one. */
+  pairingAvailable: { open: boolean; join: boolean }
 }
+
+export interface SyncSignInsStatus {
+  canPublish: boolean
+  canReceive: boolean
+  sites: number
+  lastReceivedAt: number | null
+  lastReceivedCount: number
+}
+
+/**
+ * The pairing door as the chrome shows it: waiting for a device, asking the user to compare the
+ * six digits (`confirm`, with the other device's name and the code), handing over (`sending`),
+ * or finished (`done` paired, `closed` for any other reason).
+ */
+export interface SyncPairingDoor {
+  state: 'waiting' | 'confirm' | 'sending' | 'done' | 'closed'
+  peerName: string | null
+  code: string | null
+  closesAt: number
+  closedBecause: 'paired' | 'timeout' | 'attempts' | 'user' | null
+}
+
+export interface SyncJoining {
+  state: 'searching' | 'found' | 'connecting' | 'confirm' | 'linking' | 'done' | 'failed'
+  /** The computers found nearby (`found`), for the user to pick. */
+  nearby: { name: string; url: string }[]
+  /** The computer being joined. */
+  peerName: string | null
+  /** The six digits to compare with the computer's screen (`confirm`). */
+  code: string | null
+  /** Why it failed, in the chrome's own words (`SyncJoinProblem`). */
+  problem: SyncJoinProblem | null
+}
+
+export type SyncJoinProblem =
+  | 'none-found'
+  | 'unreachable'
+  | 'closed'
+  | 'busy'
+  | 'denied'
+  | 'timeout'
+  | 'tampered'
+  | 'link-failed'
+  | 'unavailable'
 
 export interface SyncHubStatus {
   available: boolean
@@ -4180,6 +4245,12 @@ export interface AgentSettings {
   allowScripts: boolean
   /** Draw the agent's cursor and name tag in the pages it drives. */
   showCursor: boolean
+  /**
+   * Let agents move sign-ins between the user's browsers (`zen_signins`): export a site's
+   * sign-in sealed so only the user's devices (or one named browser) can open it, and import
+   * one. Off by default; the agent never sees a cookie value either way.
+   */
+  signIns: boolean
 }
 
 /** One connected agent (an MCP session). */
@@ -7497,6 +7568,23 @@ export interface Commands {
     args: { code: string; deviceName: string; scope: SyncScope }
     result: SyncLinkResult
   }
+  /**
+   * Open this computer's pairing door for a few minutes ("Add a nearby device"): other devices on
+   * the network find it with no QR code; `SyncStatus.pairing` follows it. Turns sync on first
+   * when it is off, as a link code does.
+   */
+  'sync.openPairing': { args: void; result: { ok: boolean } }
+  'sync.closePairing': { args: void; result: void }
+  /** The user's answer to "Does <device> show 123 456?". */
+  'sync.decidePairing': { args: { allow: boolean }; result: void }
+  /** Look for computers with an open door nearby; `SyncStatus.joining` follows it. */
+  'sync.findNearby': { args: void; result: void }
+  /** Pair with the computer at `url` (one `findNearby` listed) and join its sync. */
+  'sync.joinNearby': {
+    args: { url: string; deviceName: string; scope: SyncScope }
+    result: void
+  }
+  'sync.cancelJoin': { args: void; result: void }
   'sync.setScope': { args: Partial<SyncScope>; result: void }
   'sync.setDeviceName': { args: { name: string }; result: void }
   /**
