@@ -14,6 +14,7 @@ import {
   agentInstructions,
   looksLikeStatements,
   normalizeKey,
+  setAgentMotionForTests,
   setOnScreenWaitMsForTests,
   wrapScript,
   type ToolContext
@@ -22,6 +23,9 @@ import {
 // Sessions, ownership, the queue, notices, the lease and the tab / group tools run against the
 // real `AgentService` in `multiAgent.test.ts`; this file covers the definitions, the argument
 // handling and the page tools over fake frames.
+
+// These suites are about what is clicked and where; humanlike travel has its own suite below.
+setAgentMotionForTests({ instant: true })
 
 function tab(id: string, url: string, spaceId: string | null, extra: Partial<Tab> = {}): Tab {
   const t = createTabRecord({
@@ -276,6 +280,10 @@ interface Live {
   input: AgentInputEvent[]
   /** The tab a click "opened" through the cursor calls, to check the overlay stays in the top frame. */
   cursor: Array<{ x: number; y: number; action: string }>
+  /** The glide paths handed to the visible cursor. */
+  paths: Array<Array<{ x: number; y: number; t: number }>>
+  /** When (performance.now) each input event arrived. */
+  inputAt: number[]
   /** What the chrome shows: flip these to bring the page on screen, cover it or paint it mid-call. */
   screen: { visible: boolean; covered: boolean; placed: boolean; painted: boolean }
   /** How often a tool asked whether the page is on screen. */
@@ -298,12 +306,17 @@ interface LiveOptions {
   noInput?: boolean
   /** A host that cannot tell whether the page has painted (no `hasPainted`). */
   noPaintState?: boolean
+  /** A touch host (a phone): no pointer travel. */
+  touch?: boolean
 }
 
 function liveContext(page: FakePage, opts: LiveOptions = {}): Live {
   const t = tab('tab_live', 'https://shop.example/checkout', 'space_a')
   const input: AgentInputEvent[] = []
   const cursor: Live['cursor'] = []
+  let cursorAt: { x: number; y: number } | null = null
+  const paths: Live['paths'] = []
+  const inputAt: number[] = []
   const screen = {
     visible: opts.visible ?? true,
     covered: opts.covered ?? false,
@@ -317,7 +330,9 @@ function liveContext(page: FakePage, opts: LiveOptions = {}): Live {
     frames: () => page.frames() ?? undefined,
     sendInput: async (e: AgentInputEvent) => {
       input.push(e)
+      inputAt.push(performance.now())
     },
+    ...(opts.touch ? { inputPointer: 'touch' } : {}),
     hasPainted: async () => {
       paintPolls++
       return screen.painted
@@ -376,10 +391,14 @@ function liveContext(page: FakePage, opts: LiveOptions = {}): Live {
         _v: unknown,
         x: number,
         y: number,
-        action: string
+        action: string,
+        path?: Array<{ x: number; y: number; t: number }>
       ) => {
         cursor.push({ x, y, action })
+        if (path) paths.push(path)
+        cursorAt = { x, y }
       },
+      cursorPosition: () => cursorAt,
       waitForLoad: async () => true,
       visibleTabs: () => [t],
       agentWindow: () => ({ activeSpaceId: 'space_a' })
@@ -390,7 +409,9 @@ function liveContext(page: FakePage, opts: LiveOptions = {}): Live {
     ctx: ctx as unknown as ToolContext,
     page,
     input,
+    inputAt,
     cursor,
+    paths,
     screen,
     polls: () => polls,
     paintPolls: () => paintPolls
@@ -730,5 +751,102 @@ describe('page results name the tab they acted on', () => {
       'input: synthetic – the tab is not what the user is looking at and you have not taken the screen (zen_mode {"mode":"foreground","takeScreen":true})'
     )
     expect(live.input).toEqual([])
+  })
+})
+
+describe('humanlike pointer travel', () => {
+  beforeEach(() => setAgentMotionForTests({ options: { seed: 11 } }))
+  afterEach(() => setAgentMotionForTests({ instant: true }))
+
+  it('a real click travels there first: a paced stream of moves, a pause, then a held press', async () => {
+    const live = liveContext(signInPage())
+    await run('browser_snapshot', live.ctx, {})
+    const out = textOf(await run('browser_click', live.ctx, { target: 'e4' }))
+    expect(out).toMatch(/^Clicked button "Sign in with Google"/)
+    const moves = live.input.filter((e) => e.type === 'mouseMove')
+    const click = live.input[live.input.length - 1]
+    expect(live.input.slice(0, -1).every((e) => e.type === 'mouseMove')).toBe(true)
+    expect(moves.length).toBeGreaterThan(5)
+    expect(moves.length).toBeLessThan(60)
+    // The press lands inside the button (box 120,210 200×40), near its centre (220, 230).
+    expect(click).toMatchObject({ type: 'click', button: 'left', clickCount: 1 })
+    if (click.type !== 'click') throw new Error('no click')
+    expect(Math.abs(click.x - 220)).toBeLessThanOrEqual(200 / 6)
+    expect(Math.abs(click.y - 230)).toBeLessThanOrEqual(40 / 6)
+    expect(click.holdMs).toBeGreaterThanOrEqual(55)
+    // The last move is where the press happens: no jump at the end.
+    expect(moves[moves.length - 1]).toMatchObject({ x: click.x, y: click.y })
+    // Real time, at a person's pace: no two moves in the same instant, ~60 a second overall.
+    const at = live.inputAt
+    const span = at[moves.length - 1] - at[0]
+    expect(span).toBeGreaterThan(60)
+    expect(moves.length / (span / 1000)).toBeLessThan(90)
+    // A beat between arriving and pressing.
+    expect(at[at.length - 1] - at[moves.length - 1]).toBeGreaterThanOrEqual(25)
+    // The visible cursor glided along the same path the page received.
+    expect(live.paths).toHaveLength(1)
+    const path = live.paths[0]
+    expect(path.slice(1).map(({ x, y }) => ({ x, y }))).toEqual(
+      moves.map((m) => (m.type === 'mouseMove' ? { x: m.x, y: m.y } : null))
+    )
+    expect(live.cursor.map((c) => c.action)).toEqual(['move', 'click'])
+  })
+
+  it('the next move starts where the last one ended', async () => {
+    const live = liveContext(signInPage())
+    await run('browser_snapshot', live.ctx, {})
+    await run('browser_click', live.ctx, { target: 'e4' })
+    const first = live.cursor[live.cursor.length - 1]
+    await run('browser_hover', live.ctx, { target: 'e5' })
+    expect(live.paths[1][0]).toMatchObject({ x: first.x, y: first.y, t: 0 })
+  })
+
+  it('a hover arrives by travel and sends no extra jump', async () => {
+    const live = liveContext(signInPage())
+    await run('browser_snapshot', live.ctx, {})
+    await run('browser_hover', live.ctx, { target: 'e5' })
+    expect(live.input.every((e) => e.type === 'mouseMove')).toBe(true)
+    expect(live.input.length).toBeGreaterThan(5)
+    const last = live.input[live.input.length - 1]
+    const path = live.paths[0]
+    expect(last).toMatchObject({ x: path[path.length - 1].x, y: path[path.length - 1].y })
+  })
+
+  it('a click at coordinates lands exactly on them', async () => {
+    const live = liveContext(signInPage())
+    await run('browser_click', live.ctx, { x: 200, y: 230 })
+    expect(live.input[live.input.length - 1]).toMatchObject({ type: 'click', x: 200, y: 230 })
+  })
+
+  it('a double click waits a human gap between its clicks', async () => {
+    const live = liveContext(signInPage())
+    await run('browser_snapshot', live.ctx, {})
+    await run('browser_click', live.ctx, { target: 'e4', doubleClick: true })
+    const click = live.input[live.input.length - 1]
+    expect(click).toMatchObject({ type: 'click', clickCount: 2 })
+    if (click.type === 'click') expect(click.gapMs).toBeGreaterThanOrEqual(85)
+  })
+
+  it('a touch host taps without sending travel, while the visible cursor still glides', async () => {
+    const live = liveContext(signInPage(), { touch: true })
+    await run('browser_snapshot', live.ctx, {})
+    await run('browser_click', live.ctx, { target: 'e4' })
+    expect(live.input.map((e) => e.type)).toEqual(['click'])
+    expect(live.paths).toHaveLength(1)
+  })
+
+  it('background (synthetic) input sends no real moves and does not wait for the glide', async () => {
+    const live = liveContext(signInPage(), { mode: 'background' })
+    await run('browser_snapshot', live.ctx, {})
+    const started = performance.now()
+    await run('browser_click', live.ctx, { target: 'e4' })
+    const human = performance.now() - started
+    expect(live.input).toEqual([])
+    setAgentMotionForTests({ instant: true })
+    const again = performance.now()
+    await run('browser_click', live.ctx, { target: 'e4' })
+    const instant = performance.now() - again
+    // No glide or pause was waited for: the same cost as with no travel at all.
+    expect(human - instant).toBeLessThan(60)
   })
 })

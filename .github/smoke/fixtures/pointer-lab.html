@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pointer lab</title>
+<style>
+  :root { color-scheme: light; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { margin: 0; background: linear-gradient(160deg, #f6f1ea 0%, #e8eef6 100%); color: #1d2433; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 28px; padding: 18px 32px; }
+  h1 { font-size: 19px; margin: 0 24px 0 0; font-weight: 700; letter-spacing: -.01em; }
+  .menu { position: relative; }
+  .menu > button { font: 600 14px/1 inherit; padding: 10px 14px; border-radius: 10px; border: 0; background: transparent; color: inherit; }
+  .menu:hover > button, .menu.open > button { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .menu ul { display: none; position: absolute; top: 42px; left: 0; margin: 0; padding: 6px; list-style: none; background: #fff; border-radius: 12px; box-shadow: 0 10px 30px rgba(20,30,60,.18); min-width: 180px; z-index: 2; }
+  .menu:hover ul { display: block; }
+  .menu li { padding: 9px 12px; border-radius: 8px; font-size: 14px; }
+  .menu li:hover { background: #eef2fb; }
+  main { display: grid; grid-template-columns: 1fr 360px; gap: 28px; padding: 18px 32px; }
+  .player { display: flex; align-items: center; gap: 18px; padding: 18px 22px; background: rgba(255,255,255,.75); border-radius: 22px; box-shadow: 0 8px 30px rgba(20,30,60,.12); width: 460px; margin-top: 40px; }
+  .art { width: 56px; height: 56px; border-radius: 12px; background: linear-gradient(135deg, #f7a27b, #c86bfa); }
+  .meta { flex: 1; } .meta b { display: block; font-size: 16px; } .meta span { font-size: 13px; color: #5b6478; }
+  .ctl { width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; font-size: 18px; display: grid; place-items: center; color: #1d2433; }
+  .ctl:hover { background: rgba(0,0,0,.07); }
+  .ctl.hit { background: #4f6bff; color: #fff; }
+  .area { margin-top: 48px; height: 220px; width: 560px; border-radius: 22px; border: 2px dashed #9aa6c2; display: grid; place-items: center; color: #5b6478; font-size: 15px; background: rgba(255,255,255,.4); }
+  .area.hit { border-color: #4f6bff; background: rgba(79,107,255,.08); color: #2a3cc0; }
+  .save { margin-top: 36px; font: 600 15px/1 inherit; padding: 13px 22px; border-radius: 12px; border: 0; background: #1d2433; color: #fff; }
+  .save.hit { background: #2a9d5c; }
+  aside { background: rgba(255,255,255,.8); border-radius: 18px; padding: 18px 20px; box-shadow: 0 8px 30px rgba(20,30,60,.1); font-size: 13px; align-self: start; margin-top: 40px; }
+  aside h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #5b6478; margin: 0 0 10px; }
+  aside dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; margin: 0; }
+  aside dt { color: #5b6478; } aside dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+  canvas { display: block; margin-top: 14px; width: 320px; height: 70px; background: #f3f5fa; border-radius: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Pointer lab</h1>
+  <div class="menu" id="menu"><button id="menu-trigger">Products ▾</button>
+    <ul><li id="menu-item">Browser</li><li>Sync</li><li>Agents</li></ul></div>
+  <div class="menu"><button>Docs ▾</button><ul><li>Guides</li><li>API</li></ul></div>
+</header>
+<main>
+  <section>
+    <div class="player">
+      <div class="art"></div>
+      <div class="meta"><b>Golden Hour</b><span>The Night Drives</span></div>
+      <button class="ctl" id="prev" aria-label="Previous">⏮</button>
+      <button class="ctl" id="play" aria-label="Play">▶</button>
+      <button class="ctl" id="next" aria-label="Next">⏭</button>
+    </div>
+    <div class="area" id="area" role="button" tabindex="0" aria-label="Drop zone">Drop zone – a big, forgiving target</div>
+    <button class="save" id="save">Save changes</button>
+  </section>
+  <aside>
+    <h2>What the page received</h2>
+    <dl>
+      <dt>Mouse moves</dt><dd id="s-moves">0</dd>
+      <dt>Last move rate</dt><dd id="s-rate">–</dd>
+      <dt>All trusted</dt><dd id="s-trusted">–</dd>
+      <dt>Hover menu</dt><dd id="s-menu">closed</dd>
+      <dt>Last press held</dt><dd id="s-hold">–</dd>
+      <dt>Last click</dt><dd id="s-click">–</dd>
+    </dl>
+    <canvas id="speed" width="640" height="140"></canvas>
+  </aside>
+</main>
+<script>
+(() => {
+  const log = []
+  const t0 = performance.now()
+  const idOf = (el) => (el && el.closest && el.closest('[id]') ? el.closest('[id]').id : '')
+  const rec = (e) => {
+    log.push({ type: e.type, t: Math.round((e.timeStamp || performance.now()) * 10) / 10, x: e.clientX, y: e.clientY,
+      target: idOf(e.target), trusted: e.isTrusted, buttons: e.buttons, detail: e.detail })
+  }
+  for (const type of ['mousemove', 'mousedown', 'mouseup', 'click', 'dblclick', 'mouseover', 'pointerdown', 'pointerup'])
+    addEventListener(type, rec, true)
+  const menu = document.getElementById('menu')
+  menu.addEventListener('mouseenter', () => { menu.classList.add('open'); set('s-menu', 'open') })
+  menu.addEventListener('mouseleave', () => { menu.classList.remove('open'); set('s-menu', 'closed') })
+  for (const id of ['prev', 'play', 'next', 'area', 'save'])
+    document.getElementById(id).addEventListener('click', (e) => {
+      const el = e.currentTarget
+      el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 700)
+      set('s-click', `${el.getAttribute('aria-label') || el.textContent.trim()} (${e.detail}×)`)
+    })
+  const set = (id, v) => { document.getElementById(id).textContent = v }
+  let lastDown = null
+  addEventListener('mousedown', (e) => { lastDown = e.timeStamp }, true)
+  addEventListener('mouseup', (e) => { if (lastDown != null) set('s-hold', `${Math.round(e.timeStamp - lastDown)} ms`) }, true)
+  // Live readout: moves, rate over the last 300 ms, and a speed trace.
+  const cv = document.getElementById('speed')
+  const g = cv.getContext('2d')
+  const draw = () => {
+    const moves = log.filter((l) => l.type === 'mousemove')
+    set('s-moves', String(moves.length))
+    set('s-trusted', moves.length ? (log.every((l) => l.trusted) ? 'yes' : 'NO') : '–')
+    const now = performance.now()
+    const recent = moves.filter((m) => now - m.t < 300)
+    set('s-rate', recent.length > 1 ? `${Math.round((recent.length - 1) / ((recent.at(-1).t - recent[0].t) / 1000 || 1))}/s` : '–')
+    g.clearRect(0, 0, cv.width, cv.height)
+    const span = 2500
+    g.strokeStyle = '#4f6bff'; g.lineWidth = 3; g.beginPath()
+    let prev = null, started = false
+    for (const m of moves) {
+      if (now - m.t > span) { prev = m; continue }
+      if (!prev) { prev = m; continue }
+      const v = Math.hypot(m.x - prev.x, m.y - prev.y) / Math.max(1, m.t - prev.t)
+      const x = cv.width * (1 - (now - m.t) / span), y = cv.height - 8 - Math.min(1, v / 4) * (cv.height - 16)
+      if (!started) { g.moveTo(x, y); started = true } else g.lineTo(x, y)
+      prev = m
+    }
+    g.stroke()
+    requestAnimationFrame(draw)
+  }
+  requestAnimationFrame(draw)
+  window.__lab = {
+    mark: () => log.length,
+    since: (i) => log.slice(i),
+    box: (id) => { const r = document.getElementById(id).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } },
+    menuOpen: () => menu.classList.contains('open') && getComputedStyle(menu.querySelector('ul')).display !== 'none'
+  }
+})()
+</script>
+</body>
+</html>

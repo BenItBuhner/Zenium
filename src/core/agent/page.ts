@@ -112,6 +112,11 @@ export interface PageCursorOptions {
   x: number
   y: number
   action: 'move' | 'click' | 'show' | 'hide'
+  /**
+   * For a move: the path to glide along, as flat `[x, y, t, …]` triples (t in ms from now; the
+   * first triple is where the pointer starts). Without it the cursor eases straight to (x, y).
+   */
+  path?: number[]
 }
 
 export interface PageRuntime {
@@ -1382,13 +1387,70 @@ export function zenAgentPageRuntime(): PageRuntime {
     return el
   }
 
+  /** The running glide per cursor, so a new move takes over from wherever the last one is. */
+  const glides = new Map<string, number>()
+
+  /**
+   * Glide the cursor along a planned path (`motion.ts`) in step with the real pointer events,
+   * drawn on every display frame: between the ~60 Hz samples the position follows a smooth
+   * Catmull–Rom curve, so it looks fluid on a 120 Hz screen too.
+   */
+  function glide(el: HTMLElement, id: string, flat: number[]): void {
+    const pts: Array<{ x: number; y: number; t: number }> = []
+    for (let i = 0; i + 2 < flat.length; i += 3)
+      pts.push({ x: flat[i], y: flat[i + 1], t: flat[i + 2] })
+    const prev = glides.get(id)
+    if (prev !== undefined) cancelAnimationFrame(prev)
+    const place = (x: number, y: number): void => {
+      el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`
+    }
+    // Transforms are drawn per frame here: a CSS transition would lag behind and smear.
+    el.style.transition = 'opacity .25s ease'
+    const last = pts[pts.length - 1]
+    const start = performance.now()
+    const step = (now: number): void => {
+      const t = now - start
+      if (t >= last.t) {
+        place(last.x, last.y)
+        glides.delete(id)
+        return
+      }
+      let i = 0
+      while (i < pts.length - 2 && pts[i + 1].t <= t) i++
+      const p0 = pts[Math.max(0, i - 1)]
+      const p1 = pts[i]
+      const p2 = pts[i + 1]
+      const p3 = pts[Math.min(pts.length - 1, i + 2)]
+      const u = Math.min(1, Math.max(0, (t - p1.t) / Math.max(1, p2.t - p1.t)))
+      const cr = (a: number, b: number, c: number, d: number): number =>
+        0.5 *
+        (2 * b +
+          (-a + c) * u +
+          (2 * a - 5 * b + 4 * c - d) * u * u +
+          (-a + 3 * b - 3 * c + d) * u * u * u)
+      place(cr(p0.x, p1.x, p2.x, p3.x), cr(p0.y, p1.y, p2.y, p3.y))
+      glides.set(id, requestAnimationFrame(step))
+    }
+    place(pts[0].x, pts[0].y)
+    glides.set(id, requestAnimationFrame(step))
+  }
+
   function cursor(opts: PageCursorOptions): void {
     if (opts.action === 'hide') {
+      const prev = glides.get(opts.id)
+      if (prev !== undefined) cancelAnimationFrame(prev)
+      glides.delete(opts.id)
       document.getElementById(`zen-agent-cursor-${opts.id}`)?.remove()
       return
     }
-    const el = cursorEl(opts)
-    el.style.transform = `translate(${Math.round(opts.x)}px,${Math.round(opts.y)}px)`
+    const path = opts.action === 'move' && opts.path && opts.path.length >= 6 ? opts.path : null
+    // A new cursor appears where its path starts, not where it is headed.
+    const el = cursorEl(path ? { ...opts, x: path[0], y: path[1] } : opts)
+    if (path) glide(el, opts.id, path)
+    else if (!glides.has(opts.id)) {
+      el.style.transition = 'transform .38s cubic-bezier(.22,1,.36,1),opacity .25s ease'
+      el.style.transform = `translate(${Math.round(opts.x)}px,${Math.round(opts.y)}px)`
+    }
     el.style.opacity = '1'
     if (opts.action === 'click') {
       const arrow = el.querySelector<HTMLElement>('[data-zen-agent="arrow"]')

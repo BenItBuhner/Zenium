@@ -2367,6 +2367,7 @@ export class ElectronTabView implements TabView {
         wc.sendInputEvent({ type: 'mouseMove', x, y, modifiers })
         await nextTick()
         for (let i = 1; i <= Math.max(1, event.clickCount); i++) {
+          if (i > 1 && event.gapMs) await delay(event.gapMs)
           wc.sendInputEvent({
             type: 'mouseDown',
             x,
@@ -2375,6 +2376,8 @@ export class ElectronTabView implements TabView {
             clickCount: i,
             modifiers
           })
+          if (event.holdMs) await delay(event.holdMs)
+          if (wc.isDestroyed()) return
           wc.sendInputEvent({
             type: 'mouseUp',
             x,
@@ -3455,6 +3458,7 @@ async function dispatchInputViaCdp(dbg: Electron.Debugger, event: AgentInputEven
         modifiers
       })
       for (let i = 1; i <= Math.max(1, event.clickCount); i++) {
+        if (i > 1 && event.gapMs) await delay(event.gapMs)
         await dbg.sendCommand('Input.dispatchMouseEvent', {
           type: 'mousePressed',
           x,
@@ -3463,6 +3467,7 @@ async function dispatchInputViaCdp(dbg: Electron.Debugger, event: AgentInputEven
           clickCount: i,
           modifiers
         })
+        if (event.holdMs) await delay(event.holdMs)
         await dbg.sendCommand('Input.dispatchMouseEvent', {
           type: 'mouseReleased',
           x,
@@ -4009,4 +4014,9 @@ export async function copyImageFromUrl(url: string): Promise<boolean> {
 
 export function defaultDownloadsDirectory(): string {
   return app.getPath('downloads')
+}
+
+/** A press held for a person's duration (`AgentInputEvent` click `holdMs` / `gapMs`). */
+function delay(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, Math.min(1000, Math.max(0, ms))))
 }

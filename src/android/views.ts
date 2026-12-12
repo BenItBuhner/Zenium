@@ -874,6 +874,9 @@ export class AndroidTabView implements TabView {
     return parseImageFetchResult(value, maxBytes) ?? { ok: false, reason: 'decode-failed' }
   }
 
+  /** A phone taps where it aims: agents' moves are not played as a travelling path here. */
+  readonly inputPointer = 'touch' as const
+
   /** Trusted touch / key events synthesised by Kotlin on the tab's WebView. */
   sendInput(event: AgentInputEvent): Promise<void> {
     return this.bridge.call('view.input', { tabId: this.tabId, event })
