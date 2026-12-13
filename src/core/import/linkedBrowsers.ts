@@ -12,7 +12,7 @@ import {
   type LinkEntry,
   type LinkSlot
 } from './browserLink'
-import { addToChromiumBookmarks } from './chromiumBookmarksWriter'
+import { addToChromiumBookmarks, emptyChromiumBookmarks } from './chromiumBookmarksWriter'
 import { CHROMIUM_FILES, FIREFOX_FILES, isChromium, joinPath } from './locations'
 
 /**
@@ -174,8 +174,8 @@ export class LinkedBrowsers {
     // Firefox keeps its places database locked while it runs: wait for it to close.
     const firefoxBusy = source.family === 'firefox' && source.running
 
-    // Bookmarks
-    if (source.kinds.includes('bookmarks') && !firefoxBusy) {
+    // Bookmarks (a Chrome-family profile with none yet still takes Zenium's)
+    if ((source.kinds.includes('bookmarks') || source.family === 'chromium') && !firefoxBusy) {
       const path = bookmarksPath(source)
       const at = path ? await stamp(path) : null
       const pushPending = link.waiting > 0 || link.base === null
@@ -220,8 +220,11 @@ export class LinkedBrowsers {
 
   private async syncBookmarks(link: LinkRecord, source: ImportSource): Promise<void> {
     const imports = this.browser.imports
-    const read = await imports.readSourceBookmarks(source)
-    const there = flattenImported(read.items)
+    const host = this.browser.platform.importHost
+    const missing =
+      source.family === 'chromium' &&
+      (await host?.stat(joinPath(source.path, CHROMIUM_FILES.bookmarks))) === 'missing'
+    const there = missing ? [] : flattenImported((await imports.readSourceBookmarks(source)).items)
 
     // In: what changed there since the last sync.
     this.applyPull(planPull(there, link.base, flattenZenium(this.browser.bookmarks.all())))
@@ -255,7 +258,8 @@ export class LinkedBrowsers {
     const host = this.browser.platform.importHost
     if (!host?.replaceBookmarksFile) return false
     const path = joinPath(source.path, CHROMIUM_FILES.bookmarks)
-    const text = await host.readText(path)
+    const text =
+      (await host.stat(path)) === 'missing' ? emptyChromiumBookmarks() : await host.readText(path)
     const result = addToChromiumBookmarks(text, entries, this.now())
     if (result.added === 0) return true
     // One more look right before the write: a browser opened meanwhile would write over it.

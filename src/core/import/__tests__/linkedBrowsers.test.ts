@@ -150,6 +150,22 @@ describe('LinkedBrowsers', () => {
     h.linked.stop()
   })
 
+  it('gives a Chrome profile that never saved a bookmark its first Bookmarks file', async () => {
+    const h = setup()
+    h.host.remove(BOOKMARKS)
+    h.host.sqlite(`${PROFILE}/History`, chromiumHistorySchema)
+    h.bookmarks.create({ parentId: BOOKMARKS_BAR_ID, title: 'First', url: 'https://first.test/' })
+    const source = (await h.browser.imports.sources())[0]
+    const [status] = await h.linked.link(source.id, true)
+    expect(status.error).toBeNull()
+    const data = JSON.parse(await h.host.readText(BOOKMARKS))
+    expect(data.roots.bookmark_bar.children.map((c: { url: string }) => c.url)).toEqual([
+      'https://first.test/'
+    ])
+    expect(data.checksum).toMatch(/^[0-9a-f]{32}$/)
+    h.linked.stop()
+  })
+
   it('holds Zenium’s new bookmarks while Chrome runs and sends them once it closes', async () => {
     const h = setup()
     const source = (await h.browser.imports.sources())[0]

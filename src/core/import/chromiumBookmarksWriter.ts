@@ -97,6 +97,30 @@ export function addToChromiumBookmarks(
   return { text: JSON.stringify(data, null, 3), added }
 }
 
+/** A profile that never saved a bookmark has no file: the three roots as Chrome first writes them. */
+export function emptyChromiumBookmarks(): string {
+  const root = (id: string, name: string, guid: string): ChromiumNode => ({
+    children: [],
+    date_added: '0',
+    date_last_used: '0',
+    date_modified: '0',
+    guid,
+    id,
+    name,
+    type: 'folder'
+  })
+  return JSON.stringify({
+    checksum: '',
+    roots: {
+      // Chromium's fixed permanent-node GUIDs (`bookmarks::kBookmarkBarNodeUuid`…).
+      bookmark_bar: root('1', 'Bookmarks bar', '0bc5d13f-2cba-5d74-951f-3f233fe6c908'),
+      other: root('2', 'Other bookmarks', '82b081ec-3dd3-529c-8475-ab6c344590dd'),
+      synced: root('3', 'Mobile bookmarks', '4cf2e351-0e85-532b-bb37-df045d8f8d0f')
+    },
+    version: 1
+  })
+}
+
 /** The file's checksums over its roots, as Chrome writes them (MD5 hex, SHA-256 hex). */
 export function chromiumChecksums(roots: Record<string, ChromiumNode>): {
   md5: string
