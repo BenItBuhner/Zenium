@@ -1,6 +1,6 @@
 - dialog "Add search engine":
   - heading "Add search engine" [level=2]
-  - paragraph: Put %s in the URL where the search terms go.
+  - paragraph: Use %s where the search terms go.
   - text: Name
   - textbox "Name":
     - /placeholder: Wikipedia
@@ -18,5 +18,5 @@
 - complementary "Sidebar" [inert]
 - button "Back (Alt+←)" [inert]
 - frame [inert]
-- dialog "Add search engine": Put %s in the URL where the search terms go.
+- dialog "Add search engine": Use %s where the search terms go.
 - textbox "Name" [focused]
