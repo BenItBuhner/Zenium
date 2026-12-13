@@ -6,7 +6,7 @@ import {
   type ShimHost,
   type ShimOptions
 } from '../core/extensions/api/shim'
-import { API_SPEC } from '../core/extensions/api/spec'
+import { buildApiSpec } from '../core/extensions/api/spec'
 
 /**
  * The Zenium `chrome.*` / `browser.*` layer for extension contexts. Registered on every
@@ -135,14 +135,15 @@ function install(kind: 'frame' | 'worker'): void {
   const host = makeHost(kind)
   const options = optionsFromHost(kind)
   if (options === null) return
+  const spec = buildApiSpec()
   try {
     if (!process.contextIsolated) {
-      installExtensionApi(host, API_SPEC, options)
+      installExtensionApi(host, spec, options)
       return
     }
     contextBridge.executeInMainWorld({
       func: installExtensionApi,
-      args: [host, API_SPEC, options]
+      args: [host, spec, options]
     })
   } catch (error) {
     console.error('[zenium] extension API layer failed to install', error)
