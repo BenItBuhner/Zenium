@@ -68,7 +68,6 @@ export function siteDataGroups(ctx: SectionContext): RowGroup[] {
     {
       id: 'site-data',
       heading: SITE_DATA_TEXT.heading,
-      description: SITE_DATA_TEXT.description,
       rows: [
         choice({
           id: 'site-data-default',
@@ -83,14 +82,13 @@ export function siteDataGroups(ctx: SectionContext): RowGroup[] {
           controlled: control,
           value: effectiveDefault,
           options: siteDataDefaultOptions(),
-          sheetDescription: SITE_DATA_TEXT.default.sheetDescription,
           onChange: (value) => run('siteData.setDefault', { default: value })
         }),
         {
           kind: 'switch',
           id: 'site-data-private-only',
           label: SITE_DATA_TEXT.privateOnly.label(windows),
-          description: siteDataPrivateOnlyDescription(privateOnly, windows),
+          description: siteDataPrivateOnlyDescription(privateOnly),
           keywords: ['third-party cookies', 'private', 'tracking', 'block'],
           controlled: control,
           disabled: !thirdParty,
@@ -131,7 +129,6 @@ export function siteDataGroups(ctx: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'site-data-see-all',
           label: SITE_DATA_TEXT.viewer.open,
-          description: SITE_DATA_TEXT.viewer.openDescription,
           keywords: ['site data', 'storage', 'cookies', 'clear', 'origins', 'all sites'],
           button: 'See all…',
           // The phone leaves for the page (§10.2); the two-pane layout opens the dialog, whose

@@ -34,15 +34,11 @@ import { TYPE_LABEL } from './browsingData'
 
 export const SITE_DATA_TEXT = {
   heading: 'Cookies and site data',
-  description:
-    'What sites may keep on this device. The default applies to every site on no list; the lists below are the exceptions.',
   default: {
-    label: 'Default behaviour',
+    label: 'Default behaviour'
     // What the option lines could not carry in two lines at 360 dp (§9.13: an option's
     // description takes two lines, the remainder moves to the sheet's title block): the
     // consequence of blocking all cookies and the one list that stands outside it.
-    sheetDescription:
-      'What a site on none of the lists below may do with cookies. Blocking all cookies breaks many sites; the always-allow list is the one exception.'
   },
   /**
    * The row under the default: where "Block third-party cookies" applies – the private contexts
@@ -52,8 +48,7 @@ export const SITE_DATA_TEXT = {
    */
   privateOnly: {
     label: (windows: boolean) => `Only in private ${windows ? 'windows' : 'tabs'}`,
-    on: (windows: boolean) =>
-      `Outside private ${windows ? 'windows' : 'tabs'}, embedded sites can use cookies.`,
+    on: 'Elsewhere, embedded sites can use cookies.',
     off: 'Embedded sites cannot use cookies anywhere.'
   },
   lists: {
@@ -78,8 +73,7 @@ export const SITE_DATA_TEXT = {
     // the next-start timing is said once, on the phone's Clear on exit row (ruling (d)). The
     // verb is the family's "delete" (W8-7, Chrome's words since M124); the option's own name
     // stays Chrome's kept "Clear on exit" (`IDS_SETTINGS_SITE_SETTINGS_SESSION_ONLY`).
-    description:
-      'Choose what to delete every time you close Zenium. Saved passwords are never deleted this way.',
+    description: 'Saved passwords are never deleted this way.',
     pending: 'A deletion owed from the last close is still running.'
   },
   /**
@@ -96,7 +90,6 @@ export const SITE_DATA_TEXT = {
    */
   viewer: {
     open: 'See all site data and permissions',
-    openDescription: 'Every site with cookies, stored data or permissions, the most data first',
     title: 'Site data',
     description:
       'Sites that stored cookies or data on this device, or hold a permission. Deleting a site’s data signs you out of it; its permissions stay.',
@@ -181,8 +174,8 @@ export function siteDataPrivateOnlyMode(on: boolean): ThirdPartyCookieMode {
 }
 
 /** The switch row's second line: what the current setting does outside the private contexts. */
-export function siteDataPrivateOnlyDescription(on: boolean, windows: boolean): string {
-  return on ? SITE_DATA_TEXT.privateOnly.on(windows) : SITE_DATA_TEXT.privateOnly.off
+export function siteDataPrivateOnlyDescription(on: boolean): string {
+  return on ? SITE_DATA_TEXT.privateOnly.on : SITE_DATA_TEXT.privateOnly.off
 }
 
 // ---------------------------------------------------------------------------
@@ -198,18 +191,8 @@ export function siteDataListHeading(list: SiteDataList, windows: boolean): strin
 
 /** The group's introductory line under each list's heading. */
 export function siteDataListDescription(list: SiteDataList, nextLaunch: boolean): string {
-  switch (list) {
-    case 'allow':
-      return 'These sites can use cookies whatever the default says, embedded in other sites too.'
-    case 'clearOnExit':
-      return nextLaunch
-        ? 'These sites keep their cookies for the session; site data from the session is cleared the next time Zenium starts.'
-        : 'These sites keep their cookies for the session; the cookies and stored data go when Zenium closes.'
-    case 'block':
-      // The never list's line speaks the Delete verb (W8-11): "What a site stored is deleted when
-      // it is added." The clear-on-exit line above keeps Chrome's kept name for that list.
-      return 'These sites can never use cookies. What a site stored is deleted when it is added.'
-  }
+  // The headings say what each list does; only the clear-on-exit list says when, where that differs.
+  return list === 'clearOnExit' && nextLaunch ? 'Cleared the next time Zenium starts' : ''
 }
 
 /**

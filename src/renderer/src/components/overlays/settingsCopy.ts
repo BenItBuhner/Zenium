@@ -10,14 +10,10 @@ import { formatBytes, relativeTime } from '@renderer/lib/utils'
 
 /** What changing the app icon does on this host, in one breath. */
 export const APP_ICON_HINT: Record<Platform, string> = {
-  android:
-    'Changes the icon on your home screen and in the app list at once. Some launchers take a moment to redraw it, and a home screen shortcut may need adding again.',
-  win32:
-    'Applies to the window and the taskbar now. The Start menu and desktop shortcuts keep the icon the installer gave them until the next update, when they take this one.',
-  darwin:
-    'Applies to the Dock while Zenium is running. Finder and Launchpad keep the icon inside the app bundle.',
-  linux:
-    'Applies to the window and its dock entry now. The app menu keeps the icon the package installed.'
+  android: 'Some launchers take a moment to update.',
+  win32: 'Start menu shortcuts update with the next release.',
+  darwin: 'Finder keeps the original icon.',
+  linux: 'The app menu keeps the original icon.'
 }
 
 /** What kind of build this is, as the row that says how it updates. */
@@ -128,13 +124,10 @@ export const PASSWORDS_COPY = {
   manage: 'Manage passwords',
   checkup: 'Check passwords',
   offerToSave: {
-    label: 'Offer to save passwords',
-    description:
-      'Ask to save logins typed into websites. The prompt itself arrives with in-page filling.'
+    label: 'Offer to save passwords'
   },
   grace: {
-    label: 'Ask again before showing or copying',
-    description: 'How long one verification covers reveals, copies and exports.'
+    label: 'Ask again before showing or copying'
   },
   /**
    * The leak detection switch (ID-31, Chrome's "Warn you if passwords are exposed in a data
@@ -143,8 +136,7 @@ export const PASSWORDS_COPY = {
    * 84 on the phone, §10.3's ceiling (the lookup sends a hash prefix, never the password).
    */
   leakDetection: {
-    label: 'Warn about exposed passwords',
-    description: 'Zenium checks passwords you sign in with against known data breaches.'
+    label: 'Warn about exposed passwords'
   },
   protection: { label: 'Vault protection' },
   lock: {
@@ -153,12 +145,10 @@ export const PASSWORDS_COPY = {
     locked: 'The vault is locked.'
   },
   importCsv: {
-    label: 'Import passwords',
-    description: 'A CSV exported by Chrome, Edge, Firefox, Safari, Bitwarden, LastPass or KeePass.'
+    label: 'Import passwords'
   },
   exportCsv: {
     label: 'Export passwords',
-    description: 'Write every login to a CSV that Chrome and other managers can import.',
     armed:
       'The file is plain text: anyone who opens it can read every password. Delete it once it has been imported elsewhere.'
   }
@@ -190,8 +180,7 @@ export function vaultProtectionLabel(status: PasswordsStatus): string {
  */
 export function checkupLabel(checkup: CheckupState): string {
   if (checkup.running) return `Checking ${checkup.checked} of ${checkup.total}`
-  if (checkup.finishedAt === null)
-    return 'Finds passwords that appeared in data breaches, are reused across sites or are easy to guess.'
+  if (checkup.finishedAt === null) return 'Find leaked, reused and weak passwords'
   const issues = new Set([...checkup.compromised, ...checkup.weak, ...checkup.reused.flat()]).size
   const found =
     issues === 0

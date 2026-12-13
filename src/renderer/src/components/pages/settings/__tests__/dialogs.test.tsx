@@ -405,7 +405,11 @@ describe('a desktop item dialog and its rows (§9.24)', () => {
     expect(heading.nextElementSibling?.classList.contains('zen-settings-group-description')).toBe(
       false
     )
-    expect(heading.nextElementSibling?.classList.contains('zen-settings-row')).toBe(true)
+    expect(heading.nextElementSibling?.classList.contains('zen-settings-card')).toBe(true)
+    expect(
+      heading.nextElementSibling?.firstElementChild?.classList.contains('zen-settings-row')
+    ).toBe(true)
+
     const css = readFileSync(resolve(__dirname, '../../../../assets/main.css'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/\s+/g, ' ')

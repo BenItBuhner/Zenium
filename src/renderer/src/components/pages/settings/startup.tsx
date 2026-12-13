@@ -105,7 +105,6 @@ export function startupGroup({ state, set }: Pick<SectionContext, 'state' | 'set
                 kind: 'action',
                 id: `${id}:edit`,
                 label: 'Edit',
-                description: 'The address the tab opens on.',
                 button: 'Edit…',
                 form: {
                   title: 'Edit page',
@@ -126,7 +125,6 @@ export function startupGroup({ state, set }: Pick<SectionContext, 'state' | 'set
                 id: `${id}:remove`,
                 label: 'Remove',
                 button: 'Remove',
-                description: 'Takes the page out of the list; the tabs open now are left alone.',
                 onPress: () => setPages(pages.filter((_, i) => i !== index))
               }
             ]
@@ -139,8 +137,7 @@ export function startupGroup({ state, set }: Pick<SectionContext, 'state' | 'set
     rows.push({
       kind: 'info',
       id: 'startup-pages-empty',
-      label: 'No pages yet',
-      description: 'Zenium opens the New Tab page until you add one.'
+      label: 'No pages yet'
     })
 
   const current = currentPages(state)

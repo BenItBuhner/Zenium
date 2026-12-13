@@ -27,6 +27,8 @@ const css = readFileSync(fileURLToPath(new URL('../../assets/main.css', import.m
  * it is moved to v2 on purpose; anything else reading a v2 token fails the last test.
  */
 const V2_SURFACES: ReadonlyArray<readonly [start: string, end: string]> = [
+  // The desktop Settings revamp (cards, switches, the sidebar's search): one block at the end.
+  ['/*\n * Settings, desktop (Dec 2026 revamp).', '/* End of the desktop settings revamp. */'],
   // The frame dialog host's scrim (lib/portals.tsx), which dims only the content frame (§9.5).
   ['.zen-frame-dialogs {', '.zen-chrome-layer {'],
   // Site information (components/siteinfo/SiteInfoSheet.tsx, #39): the sheet's row values, glyphs,

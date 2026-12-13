@@ -199,7 +199,7 @@ export function statusCardText(
   else if (status.lastUpdatedAt)
     parts.push(`Lists updated ${inSentence(relativeTime(status.lastUpdatedAt))}`)
   else if (enabledLists.length > 0 && enabledLists.every((l) => l.bundled))
-    parts.push('Using the lists bundled with this build')
+    parts.push('Built-in lists')
   if (page) parts.push(`${count.format(page.blocked)} on ${page.site}`)
   return {
     headline: `${requests(status.sessionBlocked)} blocked since Zenium started`,

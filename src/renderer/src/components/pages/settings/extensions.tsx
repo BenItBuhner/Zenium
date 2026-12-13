@@ -37,8 +37,6 @@ export function extensionsGroups({ state }: SectionContext): RowGroup[] {
       // "Installed  6" (the design lead's nit on #212).
       heading: 'Installed',
       aside: extensions.length > 0 ? extensions.length.toLocaleString() : undefined,
-      description:
-        'Chrome extensions from the Chrome Web Store or a folder with a manifest.json. Extensions run in every container.',
       rows: extensions.map((ext) => extensionRow(ext, state)),
       empty: 'No extensions yet'
     },
@@ -133,7 +131,6 @@ function detailsGroups(ext: ExtensionInfo, state: UIState): RowGroup[] {
       kind: 'switch',
       id: `${id}:pinned`,
       label: 'Pin to toolbar',
-      description: 'Show its button in the toolbar instead of the extensions menu.',
       checked: ext.toolbarPinned,
       disabled: broken,
       onChange: (v) => run('extension.setToolbarPinned', { id: ext.id, pinned: v })
@@ -144,7 +141,6 @@ function detailsGroups(ext: ExtensionInfo, state: UIState): RowGroup[] {
       kind: 'action',
       id: `${id}:options`,
       label: 'Options',
-      description: 'The extension’s own settings page.',
       leaves: 'chevron',
       disabled: !ext.enabled || broken,
       onPress: () => run('extension.openOptions', { id: ext.id })
@@ -155,7 +151,6 @@ function detailsGroups(ext: ExtensionInfo, state: UIState): RowGroup[] {
       kind: 'action',
       id: `${id}:reload`,
       label: 'Reload',
-      description: 'Load the files again after you change them.',
       disabled: !ext.enabled,
       onPress: () => run('extension.reload', { id: ext.id })
     })
@@ -171,7 +166,6 @@ function detailsGroups(ext: ExtensionInfo, state: UIState): RowGroup[] {
       kind: 'switch',
       id: `${id}:file-access`,
       label: 'Allow access to file URLs',
-      description: 'The extension can read pages opened from files on this device.',
       checked: ext.allowFileAccess,
       disabled: broken,
       onChange: (v) => run('extension.setAllowFileAccess', { id: ext.id, allow: v })
@@ -180,7 +174,6 @@ function detailsGroups(ext: ExtensionInfo, state: UIState): RowGroup[] {
       kind: 'switch',
       id: `${id}:private`,
       label: privateLabel,
-      description: 'Its request rules and scripts apply while browsing privately.',
       checked: ext.allowPrivate,
       disabled: broken,
       onChange: (v) => run('extension.setAllowPrivate', { id: ext.id, allowed: v })
@@ -191,7 +184,6 @@ function detailsGroups(ext: ExtensionInfo, state: UIState): RowGroup[] {
       kind: 'switch',
       id: `${id}:user-scripts`,
       label: 'Allow user scripts',
-      description: 'Scripts you add through the extension run in pages.',
       checked: ext.allowUserScripts,
       disabled: broken,
       onChange: (v) => run('extension.setAllowUserScripts', { id: ext.id, allowed: v })
@@ -215,7 +207,6 @@ function detailsGroups(ext: ExtensionInfo, state: UIState): RowGroup[] {
           destructive: true,
           confirm: {
             title: `Remove ${ext.name || ext.id}?`,
-            description: 'Its settings and data on this device go with it.',
             action: 'Remove'
           },
           onPress: () => run('extension.remove', { id: ext.id })
@@ -268,7 +259,7 @@ function permissionsRow(ext: ExtensionInfo): DetailRow {
           id: `${id}-permissions-list`,
           heading: null,
           rows: permissions,
-          empty: 'This extension requires no special permissions'
+          empty: 'No special permissions'
         },
         {
           id: `${id}-site-access`,
@@ -395,7 +386,7 @@ function sourceRows(ext: ExtensionInfo): SettingsRow[] {
       kind: 'info',
       id: `${id}:mv2`,
       label: 'Manifest V2',
-      description: 'Manifest V2 extensions are being retired; check the store for a newer version.',
+      description: 'Manifest V2 is being retired. Look for an update.',
       tone: 'warn'
     })
   }
@@ -420,7 +411,7 @@ function installGroup(): RowGroup {
         kind: 'action',
         id: 'install-from-store',
         label: 'From the Chrome Web Store',
-        description: 'Paste an extension id, or a Chrome Web Store or Edge Add-ons link.',
+        description: 'An extension ID or store link.',
         button: 'Install…',
         form: {
           title: 'Install from the Chrome Web Store',
@@ -440,7 +431,6 @@ function installGroup(): RowGroup {
         kind: 'action',
         id: 'install-from-file',
         label: 'From a file',
-        description: 'A packed .crx or .zip.',
         button: 'Install…',
         onPress: () => run('extension.installFromFile', undefined)
       },
@@ -448,7 +438,6 @@ function installGroup(): RowGroup {
         kind: 'action',
         id: 'load-unpacked',
         label: 'Load unpacked',
-        description: 'A folder with a manifest.json.',
         button: 'Load…',
         onPress: () => run('extension.add', undefined)
       }

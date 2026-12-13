@@ -1508,7 +1508,7 @@ describe('the section model', () => {
     )
     expect(none.groups.find((g) => g.id === 'newtab-shortcuts')).toMatchObject({
       rows: [],
-      empty: 'No shortcuts yet. Add the sites you want on every new tab.'
+      empty: 'No shortcuts yet'
     })
     const full = context(
       state({
@@ -1546,7 +1546,6 @@ describe('the section model', () => {
     if (cards.kind !== 'action') throw new Error('not an action')
     expect(cards).toMatchObject({
       label: 'Cards',
-      description: 'Choose which cards show under the shortcuts',
       leaves: 'chevron',
       layouts: ['phone']
     })
@@ -1629,9 +1628,7 @@ describe('the section model', () => {
     // the manager on the checkup view. Rows about a vault operation open the settings view.
     const checkup = row(passwords, 'passwords-checkup')
     expect(checkup).toMatchObject({ kind: 'action', label: 'Check passwords', leaves: 'chevron' })
-    expect(checkup.description).toBe(
-      'Finds passwords that appeared in data breaches, are reused across sites or are easy to guess.'
-    )
+    expect(checkup.description).toBe('Find leaked, reused and weak passwords')
     const checked = state({
       passwords: {
         ...emptyPasswordsStatus(),
@@ -1716,9 +1713,7 @@ describe('the section model', () => {
       label: 'Warn about exposed passwords',
       checked: true
     })
-    expect(leak.description).toBe(
-      'Zenium checks passwords you sign in with against known data breaches.'
-    )
+    expect(leak.description).toBeFalsy()
     if (leak.kind !== 'switch') throw new Error('not a switch')
     leak.onChange(false)
     expect(c.patches.at(-1)).toEqual({
@@ -1740,9 +1735,7 @@ describe('the section model', () => {
       'After 15 minutes',
       'After 1 hour'
     ])
-    expect(grace.sheetDescription).toBe(
-      'How long one verification covers reveals, copies and exports.'
-    )
+    expect(grace.sheetDescription).toBeFalsy()
     grace.onChange('300')
     expect(c.patches.at(-1)).toEqual({
       passwords: { ...DEFAULT_SETTINGS.passwords, reauthGraceSeconds: 300 }
@@ -1921,9 +1914,7 @@ describe('the section model', () => {
     ])
     // The phone host's copy (`pageLanguages` false): two sentences (§10.3's density, the #322
     // Q6 precedent) – translation follows the list, sites follow the device's languages.
-    expect(group.description).toBe(
-      'Pages are translated into the first language here. Sites that come in several languages follow this device’s languages, not this list.'
-    )
+    expect(group.description).toBe('Used for translation.')
     expect(group.description).not.toContain('checks spelling')
 
     // The item row: a plain row (no control, the desktop's ⋯ named for it) whose sheet is
@@ -2011,10 +2002,7 @@ describe('the section model', () => {
       ).ctx
     )
     const desktopGroup = desktop.groups.find((g) => g.id === 'preferred')!
-    expect(desktopGroup.description).toBe(
-      'In your order of preference: sites that come in several languages show the first one here they have. Pages are translated into the first language.'
-    )
-    expect(desktopGroup.description).not.toContain('device’s languages')
+    expect(desktopGroup.description).toBeFalsy()
   })
 
   it('CT-41: a listed tag the runtime cannot name is labelled with the catalogue’s English name, never the bare tag (#350 review R6)', () => {
@@ -2145,7 +2133,7 @@ describe('the section model', () => {
     expect(notifications).toMatchObject({
       kind: 'item',
       label: 'Notifications',
-      description: 'Sites can ask to send notifications'
+      description: 'Ask'
     })
     const notificationsDefault = row(privacy, 'sites:notifications:default')
     if (notificationsDefault.kind !== 'value') throw new Error('not a value row')
@@ -2159,8 +2147,7 @@ describe('the section model', () => {
     const location = row(privacy, 'sites:geolocation')
     expect(location).toMatchObject({
       kind: 'item',
-      label: 'Location',
-      description: 'Sites can ask for your location'
+      label: 'Location'
     })
     const locationDefault = row(privacy, 'sites:geolocation:default')
     if (locationDefault.kind !== 'value') throw new Error('not a value row')
@@ -2193,7 +2180,7 @@ describe('the section model', () => {
       'privacy',
       state({ permissionRules: rules, permissionDefaults: { camera: 'deny' } } as Partial<UIState>)
     )
-    expect(row(stored, 'sites:camera').description).toBe('Sites cannot use your camera')
+    expect(row(stored, 'sites:camera').description).toBe('Block')
     const cameraSite = row(stored, 'sites:camera:https://meet.example:camera')
     expect(cameraSite).toMatchObject({
       kind: 'item',
@@ -2797,7 +2784,6 @@ describe('the section model', () => {
     expect(sw).toMatchObject({
       kind: 'switch',
       label: 'Automatically remove permissions',
-      description: "Let Zenium remove permissions from sites that you haven't visited recently.",
       checked: true
     })
     if (sw.kind !== 'switch') throw new Error('not a switch')
@@ -2819,8 +2805,6 @@ describe('the section model', () => {
     expect(row(desktop, 'sites-auto-revoke')).toMatchObject({
       kind: 'switch',
       label: 'Automatically remove permissions from unused sites',
-      description:
-        "To protect your data, let Zenium remove permissions from sites you haven't visited recently. Notifications are not removed.",
       checked: true
     })
     // The search reaches it under its heading.
@@ -2882,9 +2866,7 @@ describe('the section model', () => {
       const r = hide(layout)
       expect(r.kind).toBe('switch')
       expect(r.disabled, layout).toBe(true)
-      expect(r.description).toBe(
-        'Not in the Only sidebar or Collapsed sidebar layouts, which have no top toolbar to hide.'
-      )
+      expect(r.description).toBe('Needs a layout with a top toolbar.')
     }
     // The layouts with a toolbar row of their own – the multiple layout's, the horizontal
     // layout's row under the strip – keep the switch live.
@@ -2915,9 +2897,7 @@ describe('the section model', () => {
       if (r.kind !== 'switch') throw new Error('not a switch')
       expect(r.disabled ?? false, layout).toBe(false)
       expect(r.checked, layout).toBe(true)
-      expect(r.description, layout).toBe(
-        'Show tab titles next to their icons. Double-click the sidebar edge to toggle.'
-      )
+      expect(r.description, layout).toBeUndefined()
     }
     // A context without a form factor is the desktop's page and its search: the row reads the
     // same. The tablet's shell is its own, which the desktop's layout never reaches: its row
@@ -3039,7 +3019,6 @@ describe('the section model', () => {
     expect(zones).toMatchObject({
       kind: 'switch',
       label: 'Split view drag and drop',
-      description: 'Drag a tab to the edge of the page to open it in a split view.',
       checked: true
     })
     if (zones.kind !== 'switch') throw new Error('not a switch')
@@ -3059,18 +3038,17 @@ describe('the section model', () => {
 
   it('tells a touch host its own gestures: no double-click, Glance from the link menu', () => {
     const touch = section('look')
-    expect(row(touch, 'sidebar-expanded').description).toBe('Show tab titles next to their icons.')
+    expect(row(touch, 'sidebar-expanded').description).toBeUndefined()
+
     expect(row(touch, 'glance-trigger')).toMatchObject({
       kind: 'info',
       label: 'Trigger',
-      description: 'Hold a link and choose Open Link in Glance.',
       disabled: false
     })
     const off = buildSection(PAGE.sections[0], context(state({}, { glanceEnabled: false })).ctx)
     expect(row(off, 'glance-trigger').disabled).toBe(true)
 
     const mouse = buildSection(PAGE.sections[0], context(state(), true).ctx)
-    expect(row(mouse, 'sidebar-expanded').description).toContain('Double-click the sidebar edge')
     const trigger = row(mouse, 'glance-trigger')
     if (trigger.kind !== 'value') throw new Error('not a value row')
     expect(trigger.options.map((o) => o.label)).toEqual([
@@ -3162,7 +3140,6 @@ describe('Accessibility › Read aloud on a host with a speech engine', () => {
     expect(swipe).toMatchObject({
       kind: 'switch',
       label: 'Swipe between pages using a touchpad',
-      description: 'Navigate back and forth by swiping with two fingers on the touchpad.',
       checked: true
     })
     expect(swipe.layouts).toBeUndefined()
@@ -3292,8 +3269,7 @@ describe('Accessibility › Read aloud on a host with a speech engine', () => {
     expect(british.value).toBe('en-gb-1')
     // German: nothing speaks it – a fact, not a picker.
     expect(row(model, 'read-aloud-voice:de')).toMatchObject({
-      kind: 'info',
-      description: 'No voice for this language on this device'
+      kind: 'info'
     })
   })
 
@@ -3341,7 +3317,7 @@ describe('what a row does', () => {
   it('CT-23: the colour scheme row says pages follow it – the desktop’s description, the phone picker’s title block', () => {
     const scheme = row(section('look'), 'color-scheme')
     if (scheme.kind !== 'value') throw new Error('not a value row')
-    expect(scheme.sheetDescription).toBe('Websites follow this too.')
+    expect(scheme.sheetDescription).toBeFalsy()
     expect(scheme.options.map((o) => o.label)).toEqual(['Follow system', 'Light', 'Dark'])
   })
 
@@ -3439,7 +3415,6 @@ describe('what a row does', () => {
       const model = buildSection(PAGE.sections[0], { ...c.ctx, formFactor: 'phone' })
       const group = model.groups.find((g) => g.id === 'fonts')!
       expect(group.heading).toBe('Customise fonts')
-      expect(group.description).toContain('are the system’s on this device')
       expect(group.rows.map((r) => r.id)).toEqual([
         'fonts-size-phone',
         'fonts-minimum-size-phone',
@@ -3471,7 +3446,6 @@ describe('what a row does', () => {
         localFonts: ['Georgia', 'Inter', 'monospace']
       })
       const group = model.groups.find((g) => g.id === 'fonts')!
-      expect(group.description).not.toContain('on this device')
       expect(group.rows.map((r) => r.id)).toEqual([
         'fonts-size',
         'fonts-minimum-size',
@@ -3700,9 +3674,7 @@ describe('what a row does', () => {
         /<span class="zen-settings-description" data-part="label">Preview<\/span><p [^>]*data-face="standard"[^>]*aria-hidden="true"/
       )
       expect(html).toMatch(/<p [^>]*data-face="fixed"[^>]*aria-hidden="true"/)
-      expect(html).toMatch(
-        /data-part="description">How a page’s text and its fixed-width text look with these settings\.<\/span>/
-      )
+      expect(html).not.toContain('data-part="description"')
       expect(html).toContain('--zen-settings-preview-family:&quot;Inter&quot;')
       expect(html).toContain('--zen-settings-preview-size:24px')
       // Chrome's monospace size for 24 is 20 (the 13/16 ratio), floored by the minimum of 20.
@@ -4460,7 +4432,7 @@ describe('what a row does', () => {
     const added = fresh.groups.find((g) => g.id === 'search-engines')!
     expect(added.rows).toEqual([])
     expect(groupShows(added)).toBe(true)
-    expect(added.empty).toBe('No search engines added yet')
+    expect(added.empty).toBe('No search engines yet')
   })
 
   describe('Mods › the CSS field (services pass 15, ID-43)', () => {
@@ -4607,7 +4579,6 @@ describe('what a row does', () => {
       })
       // The phone draws the screen too (OMN-26): the row is not kept from any layout.
       expect(again.layouts).toBeUndefined()
-      expect(again.description).toMatch(/random order/)
       expect(inEea.groups[0]!.rows.map((r) => r.id)).toEqual(
         expect.arrayContaining(['search-engine', 'search-choice-again'])
       )
@@ -4641,8 +4612,7 @@ describe('what a row does', () => {
       if (edit.kind !== 'action') throw new Error('not an action')
       expect(edit).toMatchObject({ label: 'Edit', button: 'Edit…' })
       expect(edit.form).toMatchObject({
-        title: 'Edit search engine',
-        description: 'Put %s in the URL where the search terms go.'
+        title: 'Edit search engine'
       })
       const form = edit.form!.render(() => {})
       if (!isValidElement<ComponentProps<typeof SearchEngineForm>>(form))
@@ -4850,8 +4820,7 @@ describe('what a row does', () => {
         expect(edit).toMatchObject({ label: 'Edit', button: 'Edit…' })
         expect(edit.layouts).toBeUndefined()
         expect(edit.form).toMatchObject({
-          title: 'Edit search engine',
-          description: 'Put %s in the URL where the search terms go.'
+          title: 'Edit search engine'
         })
         const form = edit.form!.render(() => {})
         if (!isValidElement<ComponentProps<typeof SearchEngineForm>>(form))
@@ -5369,7 +5338,7 @@ describe('what a row does', () => {
       'security-session'
     ])
     expect(empty.groups[0].rows).toEqual([])
-    expect(empty.groups[0].empty).toBe('No site permissions remembered yet')
+    expect(empty.groups[0].empty).toBe('No saved permissions')
     expect(empty.groups.every(groupShows)).toBe(true)
 
     const s = state({
@@ -5583,7 +5552,6 @@ describe('what a row does', () => {
       expect(row(privacy, 'tracking-level-private'), name).toMatchObject({
         kind: 'switch',
         label: words.label,
-        description: words.description,
         keywords: words.keywords,
         checked: false,
         disabled: false
@@ -5864,7 +5832,7 @@ describe('the Extensions category', () => {
     expect(detail).toMatchObject({ summary: '2 permissions' })
     const [noLines, hosts] = sheetOf(detail)
     expect(noLines!.rows).toEqual([])
-    expect(noLines!.empty).toBe('This extension requires no special permissions')
+    expect(noLines!.empty).toBe('No special permissions')
     expect(hosts!.rows.map((r) => r.label).sort()).toEqual(['*.example.com', 'news.example'])
     const bare = section('extensions', extState([ext({ warnings: [], hostPermissions: [] })]))
     expect(row(bare, `extension:${EXT_ID}:permissions`)).toMatchObject({ summary: 'None' })
@@ -6200,10 +6168,7 @@ describe('the Apps category (shortcuts-menus-138)', () => {
     // The heading and the description are true of a shortcut as of an app; the apostrophe is
     // the straight one, the ellipses the one character.
     expect(list.heading).toBe('Apps and shortcuts')
-    expect(list.description).toBe(
-      "Sites installed as apps open in a window of their own; a shortcut opens its page as a tab or in a window, as you chose when you made it. To add one, open the site and pick Install… or Create Shortcut… from the app menu's Save and Share."
-    )
-    expect(list.description).not.toContain('’')
+    expect(list.description).toBeFalsy()
     expect(list.rows.map((r) => r.id)).toEqual(['app:atlas', 'app:notes'])
     const notes = row(model, 'app:notes')
     expect(notes).toMatchObject({
@@ -6552,7 +6517,6 @@ describe('searching the rows', () => {
     const https = row(privacy, 'https-only-mode')
     if (https.kind !== 'value') throw new Error('not a value row')
     expect(https.options.map((o) => o.value)).toEqual(['off', 'ask', 'always'])
-    expect(https.sheetDescription).toContain('over https first')
     expect(privacy.groups.find((g) => g.id === 'https-only-sites')?.empty).toBe(
       'No sites allowed over http yet'
     )
@@ -6863,7 +6827,7 @@ describe('CT-07 / CT-19: the Spell check group of Languages on a phone', () => {
     const languages = section('languages')
     const group = languages.groups.find((g) => g.id === 'spellcheck')
     expect(group?.heading).toBe('Spell check')
-    expect(group?.description).toContain('spell checker of the keyboard in use')
+    expect(group?.description).toContain('keyboard')
     expect(group?.rows.map((r) => r.id)).toEqual(['spellcheck-keyboard'])
     const open = row(languages, 'spellcheck-keyboard')
     if (open.kind !== 'action') throw new Error('not an action')
@@ -6924,7 +6888,7 @@ describe('CT-07 / CT-19: the Spell check group of Languages on a phone', () => {
     // says what the pick does.
     expect(add.label).toBe('Add language')
     expect(add.form?.title).toBe('Add language')
-    expect(add.form?.description).toBe('Text you type is checked in this language too.')
+    expect(add.form?.description).toBeFalsy()
     expect(add.disabled).toBeFalsy()
   })
 
@@ -7254,9 +7218,7 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
     const memory = row(model, 'hover-card-memory')
     if (memory.kind !== 'switch') throw new Error('not a switch')
     expect(memory.label).toBe('Show tab memory usage')
-    expect(memory.description).toBe(
-      'The card that appears when you rest the pointer on a tab says how much memory its page is using.'
-    )
+    expect(memory.description).toBeFalsy()
     // Chrome 152's effective default: browser.hovercard.memory_usage_enabled registers true in
     // local state (RegisterBrowserPrefs) and MigrateHoverCardMemoryPref flips it to false once,
     // under Tab Declutter, on every desktop platform – so the switch rests off.
@@ -7292,9 +7254,7 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
     const on = row(model, 'memory-saver')
     if (on.kind !== 'switch') throw new Error('not a switch')
     expect(on.label).toBe('Memory Saver')
-    expect(on.description).toBe(
-      'Zenium frees up memory from inactive tabs so active tabs and other apps have more resources. Inactive tabs become active again when you go back to them.'
-    )
+    expect(on.description).toBeFalsy()
     // Chrome's 214 characters clamped mid-sentence at the 664 column (about 190 fit two lines
     // of 13); this holds with room at narrower columns.
     expect(String(on.description).length).toBeLessThanOrEqual(160)
@@ -7329,10 +7289,10 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
     ])
     expect(tier.value).toBe('20')
     expect(tier.options.slice(1).map((o) => o.description)).toEqual([
-      'Get moderate memory savings. Your tabs become inactive after a longer period of time – 6 hours.',
-      'Get balanced memory savings. Your tabs become inactive after an optimal period of time – 4 hours.',
-      'Get maximum memory savings. Your tabs become inactive after a shorter period of time – 2 hours.',
-      'The timer set before these options; kept until you pick one of them.'
+      'Tabs sleep after 6 hours.',
+      'Tabs sleep after 4 hours.',
+      'Tabs sleep after 2 hours.',
+      undefined
     ])
     tier.onChange('120')
     expect(patches).toEqual([
@@ -7415,9 +7375,7 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
       DESKTOP_STATE({ unloadExcludedDomains: ['mail.example.com', 'chat.example'] })
     )
     const list = model.groups.find((g) => g.id === 'keep-active')!
-    expect(list.description).toBe(
-      'Sites you add will always stay active and memory won’t be freed up from them.'
-    )
+    expect(list.description).toBeFalsy()
     expect(list.rows.map((r) => r.id)).toEqual([
       'keep-active:chat.example',
       'keep-active:mail.example.com'
@@ -7479,9 +7437,7 @@ describe('W8-2: Performance on the desktop and tablet shells – Chrome’s Memo
     expect(on.label).toBe('Energy Saver')
     // Chrome's shape ("conserves battery power by limiting background activity…") with what a
     // background tab feels here; nothing of the governor or its budgets.
-    expect(on.description).toBe(
-      'Zenium conserves battery power by limiting background activity – background tabs are slowed and unloaded sooner while it is on.'
-    )
+    expect(on.description).toBeFalsy()
     expect(String(on.description)).not.toMatch(/governor|budget/)
     expect(on.checked).toBe(true)
     on.onChange(false)
@@ -7858,7 +7814,6 @@ describe('ID-08’s Sync category on a phone', () => {
     expect(folder).toMatchObject({
       kind: 'action',
       label: 'Sync folder',
-      description: 'Choose a folder that your cloud drive keeps in sync.',
       // The invitation is prose (§9.2's two lines); only a chosen folder is a path.
       address: false
     })
@@ -7867,7 +7822,7 @@ describe('ID-08’s Sync category on a phone', () => {
     expect(turnOn.disabled).toBe(true)
     expect(turnOn.description).toBe('Choose a sync folder first.')
     expect(turnOn.form?.title).toBe('Create a passphrase')
-    expect(turnOn.form?.description).toMatch(/^Zenium uses your passphrase to encrypt your data\./)
+    expect(turnOn.form?.description).toMatch(/encrypted with this passphrase/)
     // Nothing to render inside the sheet without a folder.
     expect(turnOn.form?.render(() => undefined)).toBeNull()
 
@@ -7891,7 +7846,7 @@ describe('ID-08’s Sync category on a phone', () => {
     const ready = row(chosen, 'sync-turn-on')
     if (ready.kind !== 'action') throw new Error('not an action')
     expect(ready.disabled).toBe(false)
-    expect(ready.description).toBe('Create the passphrase every device will share.')
+    expect(ready.description).toBeFalsy()
     expect(ready.form?.render(() => undefined)).not.toBeNull()
 
     // The device name is a one-field sheet; a changed name is sent, the same one is not.
@@ -7957,9 +7912,7 @@ describe('ID-08’s Sync category on a phone', () => {
     paymentMethods.onChange(false)
     expect(invoke).toHaveBeenCalledWith('sync.setScope', { paymentMethods: false })
     // Passwords' own hint stands as it was: the two rows took nothing from it.
-    expect(passwords.description).toBe(
-      'Saved passwords and passkey records, encrypted with your sync passphrase.'
-    )
+    expect(passwords.description).toBeFalsy()
     // History is on by default, as Chrome's (ID-13).
     const history = row(model, 'sync-scope:history')
     if (history.kind !== 'switch') throw new Error('not a switch')
@@ -8013,9 +7966,7 @@ describe('ID-08’s Sync category on a phone', () => {
       const extensions = row(model, 'sync-scope:extensions')
       if (extensions.kind !== 'switch') throw new Error('not a switch')
       expect(extensions.label).toBe('Extensions')
-      expect(extensions.description).toBe(
-        'Store extensions and whether they are enabled and pinned; unpacked ones stay on this device.'
-      )
+      expect(extensions.description).toBeFalsy()
       expect(extensions.checked).toBe(true)
       expect(defaultScope().extensions).toBe(true)
       invoke.mockClear()
@@ -8409,8 +8360,7 @@ describe('ID-08’s Sync category on a phone', () => {
     for (const layout of ['phone', 'tablet', 'desktop'] as const) {
       expect(row(build(layout), 'sync-device-name')).toMatchObject({
         kind: 'field',
-        label: 'This device',
-        description: 'The name other devices show for this one.'
+        label: 'This device'
       })
     }
 
@@ -8431,7 +8381,6 @@ describe('ID-08’s Sync category on a phone', () => {
       if (off.kind !== 'action') throw new Error('not an action')
       expect(off).toMatchObject({
         label: 'Turn off sync',
-        description: 'This device stops syncing and keeps what it has.',
         button: 'Turn off…',
         destructive: true,
         form: {
@@ -8454,10 +8403,9 @@ describe('ID-08’s Sync category on a phone', () => {
   const DAV_ROOT = 'https://cloud.example.com/remote.php/dav/files/alice/'
   const SERVER = { url: DAV_ROOT, username: 'alice', folder: 'Zenium' }
   const SERVER_INTRO =
-    'Keep your Spaces, folders, pinned tabs, bookmarks, passwords and settings the same on every device. Pick a folder that your cloud drive or Syncthing already keeps in sync – or a WebDAV server such as Nextcloud – and a passphrase: everything is encrypted on this device before it is written, so what is stored there is only ever ciphertext.'
-  const TEST_HINT = 'Reaches the server with these details; nothing is written yet.'
-  const APP_PASSWORD_HINT =
-    'Create one under Security in the server’s personal settings – never the account’s own password.'
+    'Encrypted on this device with your passphrase before it leaves. Only your devices can read it.'
+  const TEST_HINT = ''
+  const APP_PASSWORD_HINT = 'Not your account password.'
 
   /** Connected through the server, as the engine reports it (the folder is the server folder's URL). */
   function onServer(patch: Partial<SyncStatus> = {}): SyncStatus {
@@ -8510,7 +8458,7 @@ describe('ID-08’s Sync category on a phone', () => {
       {
         value: 'folder',
         label: 'A folder on this device',
-        description: 'Shared through your own cloud drive'
+        description: 'Your own cloud drive'
       },
       { value: 'webdav', label: 'A WebDAV server', description: 'Nextcloud and others' }
     ])
@@ -8519,7 +8467,7 @@ describe('ID-08’s Sync category on a phone', () => {
     expect(row(model, 'sync-folder')).toMatchObject({
       kind: 'action',
       label: 'Sync folder',
-      description: 'Choose a folder that your cloud drive keeps in sync.'
+      description: 'Not chosen'
     })
     expect(actionRow(model, 'sync-turn-on').description).toBe('Choose a sync folder first.')
 
@@ -8528,7 +8476,7 @@ describe('ID-08’s Sync category on a phone', () => {
     syncSetupStore.set({ transport: 'webdav' })
     const folderOnly = section('sync', syncState(syncStatus()))
     expect(folderOnly.groups[0]?.description).toBe(
-      'Keep your Spaces, folders, pinned tabs, bookmarks, passwords and settings the same on every device. Pick a folder that your cloud drive or Syncthing already keeps in sync and a passphrase: everything is encrypted on this device before it is written, so the folder only ever holds ciphertext.'
+      'Encrypted on this device with your passphrase before it leaves. Only your devices can read it.'
     )
     expect(folderOnly.groups[0]?.rows.map((r) => r.id)).toEqual([
       'sync-folder',
@@ -8572,8 +8520,7 @@ describe('ID-08’s Sync category on a phone', () => {
     const url = fieldRow(model, 'sync-webdav-url')
     expect(url).toMatchObject({
       label: 'Server address',
-      description: 'For Nextcloud: https://cloud.example.com/remote.php/dav/files/USERNAME/',
-      display: 'For Nextcloud: https://cloud.example.com/remote.php/dav/files/USERNAME/',
+      display: 'For Nextcloud: …/remote.php/dav/files/USERNAME/',
       value: '',
       input: 'url',
       form: 'stacked',
@@ -8609,8 +8556,6 @@ describe('ID-08’s Sync category on a phone', () => {
     const username = fieldRow(model, 'sync-webdav-username')
     expect(username).toMatchObject({
       label: 'Username',
-      description: 'Your account on the server.',
-      display: 'Your account on the server.',
       value: '',
       input: 'text'
     })
@@ -8641,7 +8586,7 @@ describe('ID-08’s Sync category on a phone', () => {
     const folder = fieldRow(model, 'sync-webdav-folder')
     expect(folder).toMatchObject({
       label: 'Folder',
-      description: 'Where the zenium-sync folder is kept on the server.',
+      description: '',
       value: 'Zenium',
       input: 'text'
     })
@@ -8677,7 +8622,7 @@ describe('ID-08’s Sync category on a phone', () => {
     expect(actionRow(ready, 'sync-webdav-test').disabled).toBe(false)
     const turnOn = actionRow(ready, 'sync-turn-on')
     expect(turnOn.disabled).toBe(false)
-    expect(turnOn.description).toBe('Create the passphrase every device will share.')
+    expect(turnOn.description).toBeFalsy()
     const form = turnOn.form?.render(() => undefined)
     if (!isValidElement<{ folder: string; webdav?: unknown }>(form)) throw new Error('no form')
     expect(form.props.folder).toBe('')
@@ -9125,7 +9070,7 @@ describe('ID-08’s Sync category on a phone', () => {
   // the service (`accountAvailable`: the same fetch and secret store as a WebDAV server).
   const EMAIL = 'ada@example.com'
   const ACCOUNT_INTRO =
-    'Keep your Spaces, folders, pinned tabs, bookmarks, passwords and settings the same on every device. Sign in to your Zenium account – or pick a folder that your cloud drive keeps in sync, or a WebDAV server such as Nextcloud – and choose a passphrase: everything is encrypted on this device before it is sent, so what is stored is only ever ciphertext.'
+    'Encrypted on this device with your passphrase before it leaves. Not even Zenium can read it.'
   const LINK = {
     userCode: 'WXYZ-2345',
     verificationUrl: 'https://zenium.techlitnow.com/link?code=WXYZ-2345',
@@ -9165,19 +9110,18 @@ describe('ID-08’s Sync category on a phone', () => {
       {
         value: 'account',
         label: 'Zenium account',
-        description: 'Recommended – nothing else to set up'
+        description: 'Recommended'
       },
       {
         value: 'folder',
         label: 'A folder on this device',
-        description: 'Shared through your own cloud drive'
+        description: 'Your own cloud drive'
       },
       { value: 'webdav', label: 'A WebDAV server', description: 'Nextcloud and others' }
     ])
     const signIn = actionRow(model, 'sync-account-sign-in')
     expect(signIn).toMatchObject({
       label: 'Sign in',
-      description: 'Opens the sign-in page in a new tab.',
       button: 'Sign in'
     })
     expect(signIn.tone).toBeUndefined()
@@ -9275,11 +9219,9 @@ describe('ID-08’s Sync category on a phone', () => {
     const signOut = actionRow(model, 'sync-account-sign-out')
     expect(signOut).toMatchObject({
       label: 'Sign out',
-      description: 'This device forgets the sign-in.',
       button: 'Sign out…',
       confirm: {
         title: 'Sign out of your Zenium account?',
-        description: 'This device forgets the sign-in.',
         action: 'Sign out',
         verbTone: 'plain'
       }
@@ -9289,7 +9231,7 @@ describe('ID-08’s Sync category on a phone', () => {
     expect(invoke).toHaveBeenCalledWith('sync.accountSignOut', undefined)
     const turnOn = actionRow(model, 'sync-turn-on')
     expect(turnOn.disabled).toBe(false)
-    expect(turnOn.description).toBe('Create the passphrase every device will share.')
+    expect(turnOn.description).toBeFalsy()
     const form = turnOn.form?.render(() => undefined)
     if (!isValidElement<{ folder: string; account?: boolean; webdav?: unknown }>(form))
       throw new Error('no form')
@@ -9471,7 +9413,6 @@ describe('ID-08’s Sync category on a phone', () => {
       if (signIn.kind !== 'action') throw new Error('not an action')
       expect(signIn).toMatchObject({
         label: 'Sign in',
-        description: 'Opens the sign-in page in a new tab.',
         button: 'Sign in'
       })
       signIn.onPress?.()
@@ -9532,11 +9473,9 @@ describe('ID-08’s Sync category on a phone', () => {
       if (signOut.kind !== 'action') throw new Error('not an action')
       expect(signOut).toMatchObject({
         label: 'Sign out',
-        description: 'This device forgets the sign-in.',
         button: 'Sign out…',
         confirm: {
           title: 'Sign out of your Zenium account?',
-          description: 'This device forgets the sign-in.',
           action: 'Sign out',
           verbTone: 'plain'
         }
@@ -9637,8 +9576,8 @@ describe('ID-08’s Sync category on a phone', () => {
       expect(folder.groups[1]?.aside).toBeUndefined()
       const folderSignOut = row(folder, 'account-sign-out')
       if (folderSignOut.kind !== 'action') throw new Error('not an action')
-      expect(folderSignOut.description).toBe('This device forgets the sign-in.')
-      expect(folderSignOut.confirm?.description).toBe('This device forgets the sign-in.')
+      expect(folderSignOut.description).toBeFalsy()
+      expect(folderSignOut.confirm?.description).toBeFalsy()
 
       const none = section('account', syncState(syncStatus()))
       expect(none.groups.map((g) => g.id)).toEqual(['account'])
@@ -9684,7 +9623,7 @@ describe('SET-36 / NTP-30: the Home group of Look and Feel on a phone', () => {
     expect(homepage.label).toBe('Homepage')
     expect(currentOptionLabel(homepage)).toBe('New tab page')
     // Home is a button wherever it lives (§9.13): the copy names one thing.
-    expect(homepage.sheetDescription).toBe('Where the Home button goes.')
+    expect(homepage.sheetDescription).toBeFalsy()
     expect(homepage.options.map((o) => [o.label, o.description ?? ''])).toEqual([
       ['Off', 'No Home button.'],
       ['New tab page', ''],
@@ -10208,10 +10147,9 @@ describe('the Privacy and security hub (W7-6, settings-12)', () => {
       'Delete history, cookies, cache and more',
       // The default setting, on a host with private tabs (the fixture's capabilities).
       'Third-party cookies are blocked in private tabs',
-      'Safe Browsing (protection from dangerous sites) and other security settings',
-      'What sites may use and show (location, camera, pop-ups and more)',
-      // "Data breaches" is what the check does: Password Checkup's HIBP range lookup (Q8).
-      'Zenium can help keep you safe from data breaches, bad extensions and more'
+      'Safe Browsing, HTTPS and secure DNS',
+      'Location, camera, pop-ups and more',
+      'Check passwords, extensions and updates'
     ])
   })
 
@@ -10692,11 +10630,12 @@ describe('AI Agents › Disconnected agents', () => {
   it('lists each away agent with a plain, confirmed Release that runs agent.release', () => {
     const model = section('agents', state({ awayAgents: away }))
     const group = model.groups.find((g) => g.id === 'away')
-    expect(group?.heading).toBe('Disconnected agents')
+    expect(group?.heading).toBe('Disconnected')
+
     const r = row(model, 'away:claim-1')
     if (r.kind !== 'item') throw new Error('not an item')
     expect(r.label).toBe('Invoice reconciliation')
-    expect(r.description).toMatch(/^1 group · 2 tabs · last seen /)
+    expect(r.description).toMatch(/^2 tabs · last seen /)
     const release = findRow(sheetOf(r), 'away:claim-1:release')
     if (release?.kind !== 'action') throw new Error('not an action')
     expect(release.destructive).toBeFalsy()

@@ -690,7 +690,6 @@ function joinRow(sync: SyncStatus, caps: HostCapabilities): SettingsRow {
     kind: 'action',
     id: 'sync-join',
     label: SYNC_COPY.join,
-    description: SYNC_COPY.joinHint,
     keywords: ['link', 'pair', 'qr', 'code', 'scan', 'join'],
     button: SYNC_COPY.joinButton,
     form: {

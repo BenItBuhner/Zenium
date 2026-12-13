@@ -270,7 +270,7 @@ describe('Search › an engine’s Edit dialog on the chassis’s SearchEngineFo
     expect(titleId).toBeTruthy()
     expect(form.querySelector(`#${titleId}`)?.textContent).toBe('Edit search engine')
     expect(form.querySelector('.zen-v2-title-block-description')?.textContent).toBe(
-      'Put %s in the URL where the search terms go.'
+      'Use %s where the search terms go.'
     )
     // The chassis form, by its mark and its field ids; #409's `search-engine-edit-*` are gone.
     expect(form.querySelector('[data-testid="search-engine-form"]')).not.toBeNull()
@@ -476,7 +476,7 @@ describe('Search › an engine’s Edit on the phone: the second sheet over the 
       'Edit search engine'
     ])
     expect(sheet.querySelector('.zen-sheet-title-block p')?.textContent).toBe(
-      'Put %s in the URL where the search terms go.'
+      'Use %s where the search terms go.'
     )
     // The engine's sheet under: Make default, Edit, Deactivate, Remove – the desktop's rows in
     // the desktop's order, each the phone's pressable row, the whole row the target (§10.4);
@@ -494,7 +494,6 @@ describe('Search › an engine’s Edit on the phone: the second sheet over the 
       `[data-row="search-engine:${WIKI.id}:edit"]`
     )!
     expect(editRow.textContent).toContain('Edit')
-    expect(editRow.textContent).toContain('The name, the shortcut and the URL the terms go into.')
     expect(editRow.querySelector('button.zen-v2-button')).toBeNull()
     const pressable = editRow.matches('[aria-haspopup]')
       ? editRow

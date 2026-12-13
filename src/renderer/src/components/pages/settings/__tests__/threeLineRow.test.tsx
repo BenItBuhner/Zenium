@@ -493,7 +493,10 @@ describe('a control never leaves its row’s box (the lead’s #391 ruling 4)', 
       // The rows are siblings in the group's column with nothing between them, and the group
       // stacks them with no gap: the rows touch.
       expect(first.nextElementSibling).toBe(second)
-      expect(first.parentElement!.classList.contains('zen-settings-group')).toBe(true)
+      expect(first.parentElement!.classList.contains('zen-settings-card')).toBe(true)
+      expect(declarations(stylesheet(), ['.zen-settings-card'])).toBe(
+        'display: flex; flex-direction: column;'
+      )
       expect(declarations(stylesheet(), ['.zen-settings-group'])).toBe(
         'display: flex; flex-direction: column;'
       )

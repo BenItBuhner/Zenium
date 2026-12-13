@@ -112,8 +112,8 @@ describe('the switch row’s leading glyph', () => {
       '.zen-settings-leading',
       '.zen-settings-label'
     )
-    expect(checkbox).toBeLessThan(glyph)
     expect(glyph).toBeLessThan(label)
+    expect(label).toBeLessThan(checkbox)
     // The whole row is the checkbox's <label>: its name is the text, the hidden glyph adds none.
     expect(box?.closest('label')).toBe(row)
     expect(row.querySelector('.zen-settings-label')?.textContent).toBe('Show bookmarks bar')

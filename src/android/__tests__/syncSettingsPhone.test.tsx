@@ -273,7 +273,7 @@ describe('Settings › Sync on the phone, from the engine’s status (ID-32)', (
     )
     // The §9.13 picker's row: a button that opens a dialog.
     expect(transport.getAttribute('aria-haspopup')).toBe('dialog')
-    expect(pageWords(el)).toContain('WebDAV server such as Nextcloud')
+    expect(pageWords(el)).toContain('Encrypted on this device')
 
     act(() => root?.unmount())
     host?.remove()
@@ -351,9 +351,8 @@ describe('Settings › Sync on the phone, from the engine’s status (ID-32)', (
     expect(
       rowOf(el0, 'sync-transport').querySelector('.zen-settings-description')?.textContent
     ).toBe('Zenium account')
-    expect(rowOf(el0, 'sync-account-sign-in').textContent).toContain(
-      'Opens the sign-in page in a new tab.'
-    )
+    expect(rowOf(el0, 'sync-account-sign-in').textContent).toBe('Sign in')
+
     expect(rowOf(el0, 'sync-turn-on').hasAttribute('aria-disabled')).toBe(true)
     expect(pageWords(el0)).toContain('Sign in to your Zenium account first.')
 

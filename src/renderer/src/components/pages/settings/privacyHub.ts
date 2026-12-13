@@ -59,9 +59,9 @@ export const PRIVACY_HUB_CARDS: readonly PrivacyHubCard[] = [
  */
 export const PRIVACY_HUB_LINES = {
   clearData: 'Delete history, cookies, cache and more',
-  security: 'Safe Browsing (protection from dangerous sites) and other security settings',
-  siteSettings: 'What sites may use and show (location, camera, pop-ups and more)',
-  safetyCheck: 'Zenium can help keep you safe from data breaches, bad extensions and more'
+  security: 'Safe Browsing, HTTPS and secure DNS',
+  siteSettings: 'Location, camera, pop-ups and more',
+  safetyCheck: 'Check passwords, extensions and updates'
 } as const
 
 /**

@@ -113,8 +113,6 @@ function browserGroup({ tab, importSources }: SectionContext): RowGroup {
         kind: 'action',
         id: 'import-browser',
         label: 'Bookmarks, history, passwords, open tabs and sign-ins',
-        description:
-          'Also Spaces, search engines and extensions. From Edge, Chrome, Brave, Arc, Vivaldi, Opera, Firefox, Zen and more',
         keywords: [
           ...BROWSER_KEYWORDS,
           'history',
@@ -147,7 +145,6 @@ function exportGroup(state: UIState, tabId: string): RowGroup {
       kind: 'action',
       id: 'export-bookmarks-spaces',
       label: 'Bookmarks and Spaces',
-      description: 'An HTML file with your bookmarks and a folder of each Space’s tabs',
       keywords: ['export', 'html', 'backup', 'leave', 'switch', 'tabs', ...BROWSER_KEYWORDS],
       button: 'Export…',
       onPress: () => void run('bookmark.export', { withTabs: true })
@@ -167,8 +164,6 @@ function exportGroup(state: UIState, tabId: string): RowGroup {
   return {
     id: 'export-browser',
     heading: 'Move to another browser',
-    description:
-      'Every browser imports these two files: in Edge or Chrome, Settings, then Import browser data; in Firefox, Bookmarks, then Import from HTML, and Passwords, then Import from a file.',
     layouts: MOUSE,
     rows
   }
@@ -179,8 +174,6 @@ function fileDialogGroup(tabId: string): RowGroup {
   return {
     id: 'import-file',
     heading: 'Import from a file',
-    description:
-      'A bookmarks HTML file, or a passwords CSV file exported from a browser or a password manager.',
     layouts: MOUSE,
     rows: [
       {

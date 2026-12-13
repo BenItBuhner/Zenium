@@ -231,6 +231,7 @@ export function DesktopSettings({
           <SettingsGlyph className="zen-settings-nav-title-glyph" aria-hidden="true" />
           <h1>{page.title}</h1>
         </div>
+        <FindField query={query} onQuery={setQuery} field={find} />
         <div className="zen-settings-nav-list">
           {landingRuns(page, sections).map((sectionsInRun, index) => (
             <Fragment key={sectionsInRun[0]?.id ?? index}>
@@ -249,7 +250,7 @@ export function DesktopSettings({
       </nav>
       {shown && model && (
         // Keyed on the section: a new category starts at the top of a fresh column.
-        <ContentColumn key={shown.id} section={shown} query={query} onQuery={setQuery} field={find}>
+        <ContentColumn key={shown.id} section={shown}>
           {searching ? (
             <FindResults section={shown} term={term} hits={hits} ctx={sheets.ctx} />
           ) : (
@@ -293,15 +294,9 @@ export function DesktopSettings({
  */
 function ContentColumn({
   section,
-  query,
-  onQuery,
-  field,
   children
 }: {
   section: InternalPageSection
-  query: string
-  onQuery(query: string): void
-  field: RefObject<HTMLInputElement | null>
   children: ReactNode
 }): JSX.Element {
   const [scrolled, setScrolled] = useState(false)
@@ -311,7 +306,6 @@ function ContentColumn({
       data-scrolled={scrolled || undefined}
       onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
     >
-      <FindField query={query} onQuery={onQuery} field={field} />
       <section className="zen-settings-pane" aria-labelledby="zen-settings-section-title">
         <h2 id="zen-settings-section-title" className="zen-settings-section-title">
           {section.label}
@@ -346,7 +340,7 @@ function FindField({
           role="searchbox"
           className="zen-v2-field zen-settings-search-field"
           data-testid="settings-find"
-          placeholder="Find in Settings"
+          placeholder="Search"
           aria-label="Find in Settings"
           inputMode="search"
           enterKeyHint="search"

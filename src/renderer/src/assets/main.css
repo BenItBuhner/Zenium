@@ -16651,3 +16651,250 @@ ol.zen-page-prose-list {
   transition-duration: var(--zen-motion-state) !important;
   transition-delay: var(--zen-motion-state) !important;
 }
+
+/*
+ * Settings, desktop (Dec 2026 revamp). The two panes on the page tone: a quiet sidebar – the
+ * title, the search field, then the categories as rounded 32 px items, the open one on a soft
+ * fill – beside the content column, where each group's rows sit on one rounded card with
+ * hairlines between them, booleans as trailing switches and descriptions only where a label
+ * cannot say it alone. Scoped to `.zen-settings-two-pane`, so the phone's landing and drill-ins
+ * keep their own chassis.
+ */
+.zen-settings-two-pane {
+  --zen-settings-card-bg: rgb(var(--v2-text-rgb) / 0.035);
+  --zen-settings-card-line: rgb(var(--v2-text-rgb) / 0.07);
+  --zen-settings-muted: rgb(var(--v2-text-rgb) / 0.58);
+}
+.zen-settings-two-pane .zen-settings-nav {
+  width: 236px;
+  padding: 20px 12px 24px;
+  gap: 2px;
+  scrollbar-width: none;
+}
+.zen-settings-two-pane .zen-settings-nav-title {
+  padding: 0 8px 14px;
+}
+.zen-settings-two-pane .zen-settings-nav-title > h1 {
+  font-size: 20px;
+  font-weight: min(900, calc(650 + var(--zen-font-weight-adjustment)));
+  letter-spacing: -0.02em;
+}
+.zen-settings-two-pane .zen-settings-nav-title-glyph {
+  display: none;
+}
+.zen-settings-two-pane .zen-settings-find {
+  position: static;
+  padding: 0 0 12px;
+  background: none;
+}
+.zen-settings-two-pane .zen-settings-find::after {
+  display: none;
+}
+.zen-settings-two-pane .zen-settings-find > .zen-settings-search {
+  margin: 0;
+}
+.zen-settings-two-pane .zen-settings-search-field {
+  height: 32px;
+  border-radius: 8px;
+  border-color: transparent;
+  background: rgb(var(--v2-text-rgb) / 0.06);
+  font-size: 14px;
+}
+.zen-settings-two-pane .zen-settings-search-field:focus-visible {
+  background: var(--v2-page);
+}
+.zen-settings-two-pane .zen-settings-nav-list > hr {
+  margin: 8px 10px;
+  border-color: var(--zen-settings-card-line);
+}
+.zen-settings-two-pane .zen-settings-nav-item {
+  height: 32px;
+  gap: 10px;
+  margin: 1px 0;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: rgb(var(--v2-text-rgb) / 0.86);
+}
+.zen-settings-two-pane .zen-settings-nav-item-glyph {
+  color: var(--zen-settings-muted);
+}
+.zen-settings-two-pane .zen-settings-nav-item[aria-current='page'],
+.zen-settings-two-pane .zen-settings-nav-item[aria-current='page']:hover {
+  background: rgb(var(--v2-text-rgb) / 0.08);
+  color: var(--v2-text);
+  font-weight: var(--v2-weight-button);
+}
+.zen-settings-two-pane .zen-settings-nav-item[aria-current='page'] .zen-settings-nav-item-glyph {
+  color: var(--v2-accent);
+}
+.zen-settings-two-pane .zen-settings-nav-item[aria-current='page']::before {
+  display: none;
+}
+.zen-settings-two-pane .zen-settings-content {
+  scroll-padding-top: 24px;
+}
+.zen-settings-two-pane .zen-settings-pane {
+  max-width: 720px;
+  padding: 32px 40px 64px;
+}
+.zen-settings-two-pane .zen-settings-section-title {
+  padding: 0 4px;
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: min(900, calc(650 + var(--zen-font-weight-adjustment)));
+  letter-spacing: -0.02em;
+}
+.zen-settings-two-pane .zen-settings-pane > .zen-settings-body {
+  margin-top: 24px;
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-group + .zen-settings-group {
+  margin-top: 28px;
+}
+.zen-settings-two-pane
+  .zen-settings-pane
+  .zen-settings-group
+  + .zen-settings-group:not(:has(> .zen-settings-heading)) {
+  margin-top: 8px;
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-heading {
+  margin: 0 4px 8px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: var(--v2-weight-heading);
+  color: var(--zen-settings-muted);
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-group-description {
+  margin: -2px 4px 10px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--zen-settings-muted);
+}
+.zen-settings-card {
+  display: flex;
+  flex-direction: column;
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-card {
+  overflow: hidden;
+  border: 1px solid var(--zen-settings-card-line);
+  border-radius: 12px;
+  background: var(--zen-settings-card-bg);
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-card:empty {
+  display: none;
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-card > * + * {
+  border-top: 1px solid var(--zen-settings-card-line);
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-card > hr {
+  display: none;
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-card > hr + * {
+  border-top: 1px solid var(--zen-settings-card-line);
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-card > .zen-settings-row,
+.zen-settings-two-pane .zen-settings-pane .zen-settings-card > .zen-v2-row {
+  min-height: 48px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-card > .zen-settings-empty {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 14px;
+  color: var(--zen-settings-muted);
+}
+.zen-settings-two-pane .zen-settings-pane .zen-settings-custom,
+.zen-settings-two-pane .zen-settings-pane .zen-settings-custom-bare {
+  padding: 12px 16px;
+}
+.zen-settings-two-pane .zen-settings-label {
+  font-size: 14px;
+}
+.zen-settings-two-pane .zen-settings-description {
+  font-size: 12.5px;
+  color: var(--zen-settings-muted);
+}
+.zen-settings-two-pane .zen-settings-check-row {
+  align-items: center;
+}
+/* The switch: a native checkbox drawn as the shared 36 × 20 toggle (`.zen-v2-switch`'s look). */
+.zen-settings-switch {
+  appearance: none;
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 20px;
+  flex-shrink: 0;
+  margin: 0;
+  border-radius: 10px;
+  background: rgb(var(--v2-text-rgb) / 0.22);
+  cursor: default;
+  transition: background var(--zen-motion-state) var(--zen-ease);
+}
+.zen-settings-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: transform var(--zen-motion-state) var(--zen-ease);
+}
+.zen-settings-switch:checked {
+  background: var(--v2-accent);
+}
+.zen-settings-switch:checked::after {
+  transform: translateX(16px);
+}
+.zen-settings-switch:disabled {
+  opacity: 0.4;
+}
+/* A disabled switch row dims as the check-row primitive does: one .4 on its content, nothing compounded. */
+.zen-v2-check-row:has(.zen-settings-switch:disabled) > * {
+  opacity: 0.4;
+}
+.zen-settings-check-row:has(.zen-settings-switch:disabled) .zen-settings-description {
+  color: var(--v2-text);
+}
+.zen-settings-switch:focus-visible,
+.zen-settings-switch[data-keyboard-focus]:focus {
+  outline: 2px solid var(--v2-ring);
+  outline-offset: var(--v2-ring-offset);
+}
+/* Controls on a settings card: 30 tall, rounded 8, on the page tone with a hairline, 14 px type. */
+.zen-settings-two-pane .zen-settings-pane .zen-v2-button,
+.zen-settings-two-pane .zen-settings-pane .zen-v2-menulist {
+  height: 30px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--zen-settings-card-line);
+  border-radius: 8px;
+  background: var(--v2-page);
+  font-size: 13.5px;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.04);
+}
+.zen-settings-two-pane .zen-settings-pane .zen-v2-menulist {
+  padding: 0 8px 0 12px;
+}
+:where(:root[data-hover='hover'])
+  .zen-settings-two-pane
+  .zen-settings-pane
+  .zen-v2-button:hover:not(:disabled),
+:where(:root[data-hover='hover']) .zen-settings-two-pane .zen-settings-pane .zen-v2-menulist:hover {
+  background: color-mix(in srgb, var(--v2-page) 92%, rgb(var(--v2-text-rgb)));
+}
+.zen-settings-two-pane .zen-settings-pane .zen-v2-button[data-primary] {
+  border-color: transparent;
+  background: var(--v2-accent);
+}
+.zen-settings-two-pane .zen-settings-pane .zen-v2-field {
+  border-radius: 8px;
+  background: var(--v2-page);
+}
+/* End of the desktop settings revamp. */

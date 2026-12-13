@@ -22,23 +22,19 @@ import type { MenulistOption } from '@renderer/components/siteControls/primitive
 export const SITE_SETTINGS_GROUPS: ReadonlyArray<{
   id: ContentGroup
   heading: string
-  description: string
+  description?: string
 }> = [
   {
     id: 'permissions',
-    heading: 'Permissions',
-    description:
-      'What sites may ask to use. A site that asked keeps your answer until you reset it.'
+    heading: 'Permissions'
   },
   {
     id: 'content',
-    heading: 'Content',
-    description: 'What sites may show and run without asking.'
+    heading: 'Content'
   },
   {
     id: 'additional',
-    heading: 'Additional permissions',
-    description: 'Less common capabilities, off or asked about unless a site needs them.'
+    heading: 'Additional permissions'
   }
 ]
 

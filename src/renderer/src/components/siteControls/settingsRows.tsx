@@ -64,9 +64,6 @@ import { StatusGlyph } from './pane'
 // Safety check
 // ---------------------------------------------------------------------------
 
-const SAFETY_CHECK_INTRO =
-  'Zenium looks for an update, checks Safe Browsing, your saved passwords, the permissions and notifications sites hold, and your extensions.'
-
 /**
  * Safety check as rows: the standing (how the last run went and when, a status glyph in the §1
  * ink), one row per area with its glyph and the engine's sentence – the rows that have an
@@ -148,7 +145,6 @@ export function safetyCheckGroups({ state, tab, navigate }: SectionContext): Row
     {
       id: 'safety-check',
       heading: 'Safety check',
-      description: SAFETY_CHECK_INTRO,
       rows: [
         {
           kind: 'info',
@@ -165,7 +161,6 @@ export function safetyCheckGroups({ state, tab, navigate }: SectionContext): Row
     {
       id: 'safety-check-results',
       heading: 'Results',
-      description: 'Each row is one area; a row with something to do opens or does it.',
       rows: results,
       empty: 'Run the check to see results'
     },
@@ -501,8 +496,6 @@ export function clearDataGroups({ state, formFactor }: SectionContext): RowGroup
     {
       id: 'clear-data',
       heading: 'Delete browsing data',
-      description:
-        'Delete what Zenium kept while you browsed: history, cookies and site data, the cache, and more. Bookmarks, settings and your Spaces stay.',
       rows: [
         {
           kind: 'action',
@@ -525,9 +518,6 @@ export function clearDataGroups({ state, formFactor }: SectionContext): RowGroup
 // Site settings
 // ---------------------------------------------------------------------------
 
-const SITE_SETTINGS_INTRO =
-  'What sites may use and do. Sites ask first unless you decide for all of them here; a site you answered keeps that answer.'
-
 /**
  * Site settings as rows: the catalogue's content types this host honours, grouped as Chrome
  * groups them, each an item row (its default's meaning under it) whose sheet holds the default
@@ -549,7 +539,7 @@ export function siteSettingsGroups({ state }: SectionContext): RowGroup[] {
     groups.push({
       id: `sites-${group.id}`,
       heading: first ? 'Site settings' : group.heading,
-      description: first ? SITE_SETTINGS_INTRO : group.description,
+      description: first ? undefined : group.description,
       rows: own.map((setting) =>
         contentTypeRow(
           setting,
@@ -618,8 +608,6 @@ export function siteSettingsGroups({ state }: SectionContext): RowGroup[] {
   groups.push({
     id: 'sites-own',
     heading: 'Sites with their own settings',
-    description:
-      'Answers you gave to a site’s questions, and decisions made for a site in its information panel.',
     rows: siteRows,
     empty: 'No site has settings of its own yet'
   })
@@ -651,9 +639,6 @@ function autoRevokeRow(state: UIState, platform: 'android' | 'desktop'): SwitchR
     label: phone
       ? 'Automatically remove permissions'
       : 'Automatically remove permissions from unused sites',
-    description: phone
-      ? "Let Zenium remove permissions from sites that you haven't visited recently."
-      : "To protect your data, let Zenium remove permissions from sites you haven't visited recently. Notifications are not removed.",
     keywords: ['unused sites', 'revoke', 'remove permissions', 'safety check', 'safety hub'],
     checked: state.settings.autoRevokeUnusedPermissions,
     onChange: (checked) => run('settings.update', { autoRevokeUnusedPermissions: checked })
@@ -676,7 +661,7 @@ function contentTypeRow(
   const id = `sites:${setting.id}`
   const meaning = defaultDescription(setting, value)
   if (setting.choices.length < 2) {
-    return { kind: 'info', id, label: setting.label, description: meaning }
+    return { kind: 'info', id, label: setting.label, description: DEFAULT_WORDS[value] }
   }
   const own: Array<{ host: string; row: SettingsRow }> = state.permissionRules
     .filter((rule) => contentSettingId(rule.permission) === setting.id)
@@ -695,7 +680,7 @@ function contentTypeRow(
     kind: 'item',
     id,
     label: setting.label,
-    description: meaning,
+    description: DEFAULT_WORDS[value],
     keywords: ['permission', 'site settings'],
     sheet: {
       title: setting.label,

@@ -225,7 +225,7 @@ describe('the Cookies and site data groups', () => {
     expect(row.label).toBe('Only in private tabs')
     expect(row.checked).toBe(true)
     expect(row.disabled).toBe(false)
-    expect(row.description).toBe('Outside private tabs, embedded sites can use cookies.')
+    expect(row.description).toBe('Elsewhere, embedded sites can use cookies.')
     // …and off writes the block everywhere, on top of the privacy settings as they stand.
     row.onChange(false)
     expect(patches).toEqual([
@@ -281,7 +281,7 @@ describe('the Cookies and site data groups', () => {
     const { ctx } = context(status(), true)
     const exit = siteDataGroups(ctx).find((g) => g.id === 'site-data-clearOnExit')!
     expect(exit.heading).toBe('Always clear cookies when windows are closed')
-    expect(exit.description).toContain('when Zenium closes')
+    expect(exit.description).toBeFalsy()
   })
 
   it('give a pattern’s sheet one action, Remove, which runs siteData.remove for the pattern as it stands', () => {

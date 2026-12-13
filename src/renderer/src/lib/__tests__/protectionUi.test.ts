@@ -197,18 +197,14 @@ describe('secureDnsText', () => {
   const pending = { supported: true, mode: 'provider' as const, servers: [] }
 
   it('says where lookups go for each mode', () => {
-    expect(secureDnsText(settings({ secureDnsMode: 'off' }), pending)).toBe(
-      'Lookups go to the system resolver in plaintext.'
-    )
-    expect(secureDnsText(settings({ secureDnsMode: 'automatic' }), pending)).toMatch(
-      /^The system resolver is used over an encrypted connection/
-    )
+    expect(secureDnsText(settings({ secureDnsMode: 'off' }), pending)).toBe('Off')
+    expect(secureDnsText(settings({ secureDnsMode: 'automatic' }), pending)).toBe('Automatic')
     expect(
       secureDnsText(settings({ secureDnsMode: 'provider', secureDnsProvider: 'quad9' }), applied)
-    ).toBe('Every lookup goes, encrypted, to Quad9.')
+    ).toBe('Encrypted via Quad9')
     expect(
       secureDnsText(settings({ secureDnsMode: 'provider', secureDnsProvider: 'quad9' }), pending)
-    ).toBe('Every lookup goes, encrypted, to Quad9 once the resolver is configured.')
+    ).toBe('Encrypted via Quad9 (pending)')
   })
 
   it('names the custom resolver by its host, or asks for one', () => {
@@ -219,11 +215,10 @@ describe('secureDnsText', () => {
         secureDnsCustomUrl: url
       })
     expect(secureDnsText(custom('https://dns.example/dns-query{?dns}'), applied)).toBe(
-      'Every lookup goes, encrypted, to dns.example.'
+      'Encrypted via dns.example'
     )
-    expect(secureDnsText(custom(''), applied)).toMatch(
-      /^Enter the resolver’s DNS-over-HTTPS address/
-    )
+
+    expect(secureDnsText(custom(''), applied)).toBe('Enter a DNS-over-HTTPS address below.')
   })
 })
 

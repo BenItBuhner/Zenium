@@ -100,7 +100,6 @@ export function safeBrowsingGroups(state: UIState, set: Set): RowGroup[] {
     {
       id: 'safe-browsing',
       heading: text.heading,
-      description: text.description,
       rows: [
         choice<SafeBrowsingLevel>({
           id: 'safe-browsing-level',
@@ -141,7 +140,6 @@ export function safeBrowsingGroups(state: UIState, set: Set): RowGroup[] {
     {
       id: 'safe-browsing-feeds',
       heading: text.feeds.heading,
-      description: text.feeds.description,
       rows: [
         {
           kind: 'action',
@@ -209,7 +207,6 @@ export function relatedSitesGroups(state: UIState, set: Set, blocking: boolean):
     {
       id: 'cookies-related-sites',
       heading: related.heading,
-      description: related.description,
       rows: exceptions.map((site) =>
         listItem(
           `cookies-site:${site}`,
@@ -237,13 +234,11 @@ export function relatedSitesGroups(state: UIState, set: Set, blocking: boolean):
           kind: 'action',
           id: 'cookies-add-site',
           label: related.add,
-          description: related.addDescription,
           keywords: ['exception', 'related sites'],
           disabled: !blocking,
           button: 'Add…',
           form: {
             title: related.add,
-            description: related.description,
             render: (close) => (
               <AddSiteForm
                 exists={(site) => exceptions.includes(site)}
@@ -280,7 +275,6 @@ export function httpsOnlyGroups(state: UIState, set: Set): RowGroup[] {
     {
       id: 'https-only',
       heading: text.heading,
-      description: text.description,
       rows: [
         choice<HttpsOnlyMode>({
           id: 'https-only-mode',
@@ -288,7 +282,6 @@ export function httpsOnlyGroups(state: UIState, set: Set): RowGroup[] {
           keywords: ['https', 'secure connections', 'plaintext', 'http'],
           value: p.httpsOnly,
           options: HTTPS_ONLY_MODES.map((mode) => ({ value: mode, ...HTTPS_ONLY_LABELS[mode] })),
-          sheetDescription: text.description,
           onChange: (httpsOnly) => setP({ httpsOnly })
         })
       ]
@@ -296,7 +289,6 @@ export function httpsOnlyGroups(state: UIState, set: Set): RowGroup[] {
     {
       id: 'https-only-sites',
       heading: sites.heading,
-      description: sites.description,
       rows: [
         ...stored.map((site) =>
           listItem(`https-only-site:${site}`, site, sites.stored, [
@@ -405,7 +397,7 @@ export function secureDnsGroups(state: UIState, set: Set): RowGroup[] {
       onCommit: (value) => commitCustomResolver(p.secureDnsCustomUrl, value, setP)
     })
   }
-  return [{ id: 'secure-dns', heading: text.heading, description: text.description, rows }]
+  return [{ id: 'secure-dns', heading: text.heading, rows }]
 }
 
 // ---------------------------------------------------------------------------
@@ -434,8 +426,6 @@ export function preloadGroups(state: UIState, set: Set): RowGroup[] {
     {
       id: 'preload',
       heading: 'Preload pages',
-      description:
-        'Zenium can load pages you’re likely to open next before you open them, so they appear faster.',
       rows: [
         choice({
           id: 'preload-pages',
@@ -473,13 +463,11 @@ export function signalsGroups(state: UIState, set: Set): RowGroup[] {
     {
       id: 'signals',
       heading: text.heading,
-      description: text.description,
       rows: [
         {
           kind: 'switch',
           id: 'signals-gpc',
           label: text.gpc.label,
-          description: text.gpc.description,
           keywords: ['gpc', 'global privacy control', 'sec-gpc'],
           checked: p.gpc,
           onChange: (gpc) => setP({ gpc })

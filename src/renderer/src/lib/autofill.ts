@@ -413,7 +413,7 @@ export function vaultGateCopy(
       ? 'This device cannot verify you, so the vault needs a passphrase before it can hold addresses and cards.'
       : step === 'passphrase'
         ? 'Enter the vault passphrase to see and edit saved addresses, cards and passkeys.'
-        : 'Unlock to see and edit saved addresses, cards and passkeys.')
+        : 'Unlock to see saved items.')
   return { title, description }
 }
 

@@ -456,8 +456,8 @@ describe('the two-pane Settings tab (§10.5)', () => {
     // A value row trails its menulist (§9.13) rather than opening a picker sheet.
     expect(markup).toContain('zen-settings-control-row')
     expect(markup).toContain('zen-v2-menulist')
-    // A boolean is the 16 px checkbox left of its label (§10.5), not the phone's switch.
-    expect(markup).toContain('zen-v2-checkbox')
+    // A boolean is a trailing switch drawn on a native checkbox, not the phone's switch row.
+    expect(markup).toContain('zen-settings-switch')
     expect(markup).not.toContain('zen-v2-switch')
     // No "Category › Group" captions and no results list without a search.
     expect(markup).not.toContain('zen-settings-results')
@@ -508,7 +508,9 @@ describe('switching categories', () => {
 
   it('a checkbox row patches its setting on the desktop', () => {
     const el = mountPage(state())
-    const box = el.querySelector<HTMLInputElement>('[data-row="borderless"] input.zen-v2-checkbox')
+    const box = el.querySelector<HTMLInputElement>(
+      '[data-row="borderless"] input.zen-settings-switch'
+    )
     expect(box).not.toBeNull()
     expect(box!.checked).toBe(DEFAULT_SETTINGS.borderless)
     act(() => box!.click())
@@ -517,7 +519,7 @@ describe('switching categories', () => {
     })
   })
 
-  it('a coding agent’s row carries its tone, so a failure under it takes the status ink', () => {
+  it('the coding agents row carries the danger tone when setting up failed', () => {
     // An agent whose settings file could not be changed keeps the failure sentence under its
     // label in the danger ink, the same as the status row's; the rows with nothing to say carry
     // no tone at all.
@@ -545,9 +547,9 @@ describe('switching categories', () => {
       ]
     }
     const markup = render(s)
-    expect(markup).toMatch(/data-row="agent-client:cursor"[^>]*data-tone="danger"/)
-    expect(markup).not.toMatch(/data-row="agent-client:claude"[^>]*data-tone/)
-    expect(markup).toMatch(/data-row="agents-status"[^>]*data-tone="danger"/)
+    expect(markup).toMatch(/data-row="agents-setup"[^>]*data-tone="danger"/)
+    expect(markup).not.toContain('agent-client:')
+    expect(markup).not.toContain('mcp.json"')
   })
 })
 
@@ -570,15 +572,16 @@ const findField = (el: HTMLElement): HTMLInputElement =>
   el.querySelector<HTMLInputElement>('.zen-settings-find input[role="searchbox"]')!
 
 describe('Find in Settings (§10.5)', () => {
-  it('is the 32 px field at the top of the content column, before the section title', () => {
+  it('is the field at the top of the sidebar, under the title and above the categories', () => {
     const markup = render(state())
-    const column = markup.match(/<div class="zen-settings-content"[^>]*>([\s\S]*)/)?.[1] ?? ''
-    const field = column.indexOf('placeholder="Find in Settings"')
-    const title = column.indexOf('zen-settings-section-title')
+    const nav = markup.match(/<nav class="zen-settings-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? ''
+    const field = nav.indexOf('placeholder="Search"')
+    const list = nav.indexOf('zen-settings-nav-list')
     expect(field).toBeGreaterThan(-1)
-    expect(field).toBeLessThan(title)
-    expect(column).toMatch(/<div class="zen-settings-find">/)
-    expect(column).toContain('class="zen-v2-field zen-settings-search-field"')
+    expect(field).toBeLessThan(list)
+    expect(nav).toMatch(/<div class="zen-settings-find">/)
+    expect(nav).toContain('class="zen-v2-field zen-settings-search-field"')
+    const column = markup.match(/<div class="zen-settings-content"[^>]*>([\s\S]*)/)?.[1] ?? ''
     // No clear button and no results without a query.
     expect(column).not.toContain('Clear search')
     expect(column).not.toContain('zen-settings-find-results')
@@ -642,7 +645,7 @@ describe('Find in Settings (§10.5)', () => {
     const hereRows = here.flatMap((g) => [...g.querySelectorAll<HTMLElement>('[data-row]')])
     expect(hereRows.length).toBeGreaterThan(0)
     expect(hereRows.length).toBeLessThan(before)
-    expect(hereRows.map((r) => r.dataset.row)).toContain('sidebar-expanded')
+    expect(hereRows.map((r) => r.dataset.row)).toContain('tabs-right')
     for (const group of here) expect(group.querySelector('.zen-settings-heading')).not.toBeNull()
     // A row of the open category carries no caption; another category's carries its own.
     for (const group of here) expect(group.querySelector('.zen-settings-caption')).toBeNull()

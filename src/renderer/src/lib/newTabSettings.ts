@@ -21,8 +21,7 @@ export const NEW_TAB_PRESET_DESCRIPTIONS: Record<NewTabPreset, string> = {
   custom: 'Exactly the sections the rows below say'
 }
 
-export const NEW_TAB_LAYOUT_HINT =
-  'Inspirational adds a wallpaper and a greeting. Changing a row below makes the layout Custom.'
+export const NEW_TAB_LAYOUT_HINT = ''
 
 /**
  * The Background row's value: what the page paints – the source while the wallpaper section is

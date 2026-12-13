@@ -243,7 +243,6 @@ export function fontsGroups({
       kind: 'action',
       id: 'fonts-reset',
       label: 'Reset fonts',
-      description: 'Back to the platform’s fonts, 16 px and no minimum size.',
       keywords: [...keywords, 'reset', 'default'],
       button: 'Reset',
       onPress: () => draft.commit({ ...DEFAULT_FONT_SETTINGS })
@@ -257,9 +256,6 @@ export function fontsGroups({
       // Two sentences (§10.3's density, the #322 Q6 precedent): what the group sets, then the
       // limit that matters on this host – the Standard font row's own hint already says which
       // text a page leaves to the browser.
-      description: generic
-        ? 'The type pages are set in when they leave it to the browser. Pages that name their own fonts keep them.'
-        : 'The type pages are set in when they leave it to the browser. The serif, sans-serif and fixed-width faces are the system’s on this device.',
       rows
     }
   ]
