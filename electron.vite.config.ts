@@ -67,8 +67,15 @@ export default defineConfig({
         '@shared': resolve('src/shared')
       }
     },
-    plugins: [singleFilePreloads()],
+    plugins: [singleFilePreloads(), asciiOutput()],
+    // Every frame of every tab runs the page preload and the extension frame preload, and
+    // Electron hands a sandboxed frame its preloads' source anew each time: the main process
+    // reads the files and sends the text over a synchronous message, and the frame compiles it
+    // before the page's first script. Comments and whitespace out (names kept, as in main) take
+    // the two from 440 KB to about 260 KB a frame; ASCII keeps V8's copy one byte per character.
+    esbuild: { minifyIdentifiers: false, charset: 'ascii' },
     build: {
+      minify: 'esbuild',
       rollupOptions: {
         input: {
           index: resolve('src/preload/index.ts'),

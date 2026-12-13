@@ -31,11 +31,20 @@ import { dirname } from 'node:path'
 import type { BackgroundTask } from '../../core/background/tasks'
 import { DocumentFilters } from '../../core/blocking/documentFilters'
 
-/** How the lists are parsed: network filters only, uncompressed, optimised. */
+/**
+ * How the lists are parsed: network filters only, uncompressed, optimised, and without the
+ * engine's own CRC-32 trailer. The checksum is computed in JavaScript over the whole serialised
+ * engine (tens of MB with the default lists) on every serialise and, worse, on every
+ * deserialise – on the main thread, where the adopt and the cached start run. The bytes never
+ * need it: from the worker they arrive by transfer in the same process, and from disk only
+ * after their SHA-1 matched the metadata (`readCache`). An engine cached by an older build
+ * still carries the trailer and is checked as before.
+ */
 export const GHOSTERY_PARSE_OPTIONS = {
   loadCosmeticFilters: false,
   enableCompression: false,
   enableOptimizations: true,
+  integrityCheck: false,
   debug: false
 } as const
 
