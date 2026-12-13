@@ -3572,6 +3572,13 @@ export interface ImportHost {
    * Absent where the engine's jar cannot be written (Android imports none).
    */
   setCookies?(containerId: string, cookies: readonly ImportedCookie[]): Promise<number>
+  /** When the file was last written (ms), or null when it is missing; lets Keep in sync skip unchanged files. */
+  modifiedAt?(path: string): Promise<number | null>
+  /**
+   * Replace a Chrome / Edge `Bookmarks` file with `text` (Keep in sync adding Zenium's new
+   * bookmarks there while that browser is closed). Absent where profiles are not writable.
+   */
+  replaceBookmarksFile?(path: string, text: string): Promise<void>
 }
 
 /**

@@ -92,10 +92,12 @@ async function readSignIns(
 }
 
 /** A short, checkable form of a public key for the user's prompt (`ab12 cd34`). */
+/**
+ * The first eight characters of a key exactly as the other browser's "key" action prints it, so
+ * the user can compare the two by eye.
+ */
 function keyFingerprint(key: Uint8Array): string {
-  let hex = ''
-  for (const b of key.subarray(0, 4)) hex += b.toString(16).padStart(2, '0')
-  return `${hex.slice(0, 4)} ${hex.slice(4)}`
+  return publicKeyText({ publicKey: key, secretKey: new Uint8Array(0) }).slice(0, 8)
 }
 
 export const zenSignIns: AgentTool = {
