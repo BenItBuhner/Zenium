@@ -129,36 +129,8 @@ function hostMatches(host: string, domains: string[]): boolean {
   return false
 }
 
-function applies(f: DocumentFilter, host: string): boolean {
-  if (f.excludedDomains && hostMatches(host, f.excludedDomains)) return false
-  if (f.domains && !hostMatches(host, f.domains)) return false
-  return true
-}
-
 function isRegexPattern(pattern: string): boolean {
   return pattern.length > 2 && pattern.startsWith('/') && pattern.endsWith('/')
-}
-
-/**
- * The filter's pattern predicate, compiled the first time it is asked for. A `/regex/` the
- * parse accepted compiles; one a serialised form carries that does not (another build's
- * engine, in principle) matches nothing rather than throwing into a navigation.
- */
-function testOf(f: DocumentFilter): UrlPredicate {
-  if (f.test) return f.test
-  const pattern = f.pattern ?? ''
-  if (isRegexPattern(pattern)) {
-    const re = compileRegexFilter(pattern.slice(1, -1), f.caseSensitive)
-    f.test = re ? (url) => re.test(url) : () => false
-  } else {
-    f.test = compileUrlFilter(pattern, f.caseSensitive)
-  }
-  return f.test
-}
-
-/** Whether `f`, found by its host or among the patterns, matches `url` (its host already did). */
-function matches(f: DocumentFilter, url: string): boolean {
-  return f.pattern === null || testOf(f)(url)
 }
 
 function parseLine(raw: string): DocumentFilter | null {
@@ -299,65 +271,287 @@ function domainsOf(
   return out
 }
 
+/** The most a filter's pattern may run to: where it ends shares a 32-bit word with the flags. */
+const MAX_PATTERN_END = 0xffffff
+/** The longest anchor host a filter may carry (a hostname is at most 253 characters). */
+const MAX_HOST_LENGTH = 0xffff
+
 /**
- * The filter at `index` of a serialised form whose columns were checked, or null when its
- * offsets do not fit its line or it is host-only without a host (it would match every URL).
+ * Two characters as a {@link DocumentFilters} rest key: both case folded, or 0 when either is
+ * not plain – past ASCII, or one a pattern reads specially (`*`, `^`, `|`).
  */
-function filterOf(
-  form: SerialisedForm,
-  index: number,
-  domainOptions: Map<number, [string[] | null, string[] | null]>
-): DocumentFilter | null {
-  const line = form[1][index] ?? ''
-  const flags = form[2][index] ?? 0
-  const patternEnd = form[3][index] ?? 0
-  const hostLength = form[4][index] ?? 0
-  const exception = (flags & FLAG_EXCEPTION) !== 0
-  const start = exception ? 2 : 0
-  if (patternEnd < start || patternEnd > line.length) return null
-  const body = line.slice(start, patternEnd)
-  // A host sits after the `||`; a pattern without one may be as short as `a`, `*` or nothing.
-  if (hostLength !== 0 && 2 + hostLength > body.length) return null
-  const hostOnly = (flags & FLAG_HOST_ONLY) !== 0
-  if (hostOnly && hostLength === 0) return null
-  const host = hostLength === 0 ? null : body.slice(2, 2 + hostLength).toLowerCase()
-  const options = domainOptions.get(index)
-  return {
-    line,
-    patternEnd,
-    exception,
-    important: (flags & FLAG_IMPORTANT) !== 0,
-    caseSensitive: (flags & FLAG_CASE_SENSITIVE) !== 0,
-    domains: options ? options[0] : null,
-    excludedDomains: options ? options[1] : null,
-    host,
-    pattern: hostOnly ? null : body,
-    test: null
+function restKeyOf(a: number, b: number): number {
+  const plain = (c: number): boolean => c > 0 && c < 128 && c !== 42 && c !== 94 && c !== 124
+  if (!plain(a) || !plain(b)) return 0
+  const fold = (c: number): number => (c >= 65 && c <= 90 ? c + 32 : c)
+  return (fold(a) << 8) | fold(b)
+}
+
+/** `^`: any character but a letter, a digit, `_`, `-`, `.` and `%`. */
+function isSeparator(c: number): boolean {
+  return !(
+    (c >= 48 && c <= 57) ||
+    (c >= 65 && c <= 90) ||
+    (c >= 97 && c <= 122) ||
+    c === 95 ||
+    c === 45 ||
+    c === 46 ||
+    c === 37
+  )
+}
+
+/**
+ * Where `host` (the URL's hostname, lowercase) ends in `url`, or -1 when the URL does not
+ * spell it right after its `scheme://` (the compiled predicates decide then).
+ */
+function hostEndIn(url: string, host: string): number {
+  const scheme = url.indexOf('://')
+  if (scheme === -1) return -1
+  const start = scheme + 3
+  let end = url.length
+  for (let i = start; i < url.length; i++) {
+    const c = url.charCodeAt(i)
+    if (c === 47 || c === 63 || c === 35) {
+      end = i
+      break
+    }
+  }
+  // User info (`user@host`): the compiled expression reads such a URL its own way; leave it to it.
+  const at = url.indexOf('@', start)
+  if (at !== -1 && at < end) return -1
+  if (start + host.length > end) return -1
+  if (url.slice(start, start + host.length).toLowerCase() !== host) return -1
+  return start + host.length
+}
+
+/** The filters' columns while a parse or a read collects them, before they are packed. */
+class Collector {
+  readonly lines: string[] = []
+  readonly meta: number[] = []
+  readonly hostLengths: number[] = []
+  readonly domains = new Map<number, [string[] | null, string[] | null]>()
+  readonly tests = new Map<number, UrlPredicate>()
+
+  /** Add one filter by its line and what its parse decided; false when it cannot be packed. */
+  add(
+    line: string,
+    flags: number,
+    patternEnd: number,
+    hostLength: number,
+    domains: string[] | null,
+    excludedDomains: string[] | null,
+    test: UrlPredicate | null
+  ): boolean {
+    if (patternEnd > MAX_PATTERN_END || hostLength > MAX_HOST_LENGTH || line.includes('\n'))
+      return false
+    const index = this.lines.length
+    this.lines.push(line)
+    this.meta.push(patternEnd | (flags << 24))
+    this.hostLengths.push(hostLength)
+    if (domains || excludedDomains) this.domains.set(index, [domains, excludedDomains])
+    if (test) this.tests.set(index, test)
+    return true
   }
 }
 
+/**
+ * The filters of the enabled lists that apply to top-level documents (see the module comment).
+ *
+ * Held packed: the default lists carry some 200,000 of them (URLhaus alone is most), and one
+ * object per filter – its line, its pattern and host strings, a host-map entry – came to some
+ * 60 MB of the main process's heap. Here every accepted line sits in ONE string, a filter is
+ * its index, and the rest is typed arrays: where each line starts, its flags and where its
+ * pattern ends, the length of the host its `||` anchors to, and the host-anchored filters'
+ * indices sorted by that host, which a navigation searches by its hostname's suffixes. The
+ * host, the pattern and the line are cut out of the one string when a navigation needs them;
+ * a pattern's predicate is compiled on first use and kept.
+ */
 export class DocumentFilters {
-  /** Every accepted filter, in the order its line was read (the order {@link lines} keeps). */
-  private readonly filters: DocumentFilter[] = []
-  /** The filters anchored to a hostname (`||host^`, `||host/path`, …), by that hostname. */
-  private readonly hosts = new Map<string, DocumentFilter[]>()
-  /** The filters no hostname anchors: tested against every navigation. */
-  private readonly patterns: DocumentFilter[] = []
-  /** The accepted lines, so a host can cache them and parse the subset instead of the lists. */
-  readonly lines: string[] = []
+  /** Every accepted line, in the order it was read, joined by newlines. */
+  private readonly all: string
+  /** Where line `i` starts in {@link all}; one more entry than there are lines. */
+  private readonly starts: Uint32Array
+  /** Per line: where its pattern ends (low 24 bits) and its flag bits (above them). */
+  private readonly meta: Uint32Array
+  /** Per line: the length of the hostname its `||` anchors to, 0 for none. */
+  private readonly hostLengths: Uint16Array
+  /** The host-anchored lines, sorted by their host, then by line order. */
+  private readonly hostOrder: Uint32Array
+  /**
+   * Per host-anchored line: the first two characters after its host, case folded, as one
+   * number – 0 when they are not two plain ASCII characters, or the line is `$match-case`. A
+   * navigation skips at once every line of its host's bucket whose two differ from the URL's.
+   */
+  private readonly restKeys: Uint16Array
+  /** The lines no hostname anchors, in line order: tested against every navigation. */
+  private readonly patterns: Uint32Array
+  /** `$domain=`-style lists of the few filters that have them, by line. */
+  private readonly domains: Map<number, [string[] | null, string[] | null]>
+  /** Compiled pattern predicates, by line. */
+  private readonly tests: Map<number, UrlPredicate>
 
-  static readonly EMPTY: DocumentFilters = new DocumentFilters()
+  static readonly EMPTY: DocumentFilters = new DocumentFilters(new Collector())
 
-  private add(f: DocumentFilter): void {
-    this.filters.push(f)
-    this.lines.push(f.line)
-    if (f.host === null) {
-      this.patterns.push(f)
-    } else {
-      const bucket = this.hosts.get(f.host)
-      if (bucket) bucket.push(f)
-      else this.hosts.set(f.host, [f])
+  private constructor(c: Collector, hostOrder?: Uint32Array) {
+    const count = c.lines.length
+    this.all = c.lines.join('\n')
+    this.starts = new Uint32Array(count + 1)
+    let at = 0
+    for (let i = 0; i < count; i++) {
+      this.starts[i] = at
+      at += (c.lines[i] ?? '').length + 1
     }
+    this.starts[count] = at
+    this.meta = Uint32Array.from(c.meta)
+    this.hostLengths = Uint16Array.from(c.hostLengths)
+    this.domains = c.domains
+    this.tests = c.tests
+    this.restKeys = new Uint16Array(count)
+    let anchored = 0
+    for (let i = 0; i < count; i++) {
+      if (this.hostLengths[i] === 0) continue
+      anchored++
+      if ((this.flags(i) & (FLAG_HOST_ONLY | FLAG_CASE_SENSITIVE)) !== 0) continue
+      const from = this.bodyStart(i) + 2 + (this.hostLengths[i] ?? 0)
+      if (from + 2 > (this.starts[i] ?? 0) + this.patternEnd(i)) continue
+      this.restKeys[i] = restKeyOf(this.all.charCodeAt(from), this.all.charCodeAt(from + 1))
+    }
+    this.patterns = new Uint32Array(count - anchored)
+    for (let i = 0, p = 0; i < count; i++) if (this.hostLengths[i] === 0) this.patterns[p++] = i
+    if (hostOrder) {
+      this.hostOrder = hostOrder
+    } else {
+      const keys: string[] = []
+      const order: number[] = []
+      for (let i = 0; i < count; i++) {
+        keys.push(this.hostLengths[i] === 0 ? '' : this.hostAt(i))
+        if (this.hostLengths[i] !== 0) order.push(i)
+      }
+      order.sort((a, b) => {
+        const ka = keys[a] ?? ''
+        const kb = keys[b] ?? ''
+        return ka < kb ? -1 : ka > kb ? 1 : a - b
+      })
+      this.hostOrder = Uint32Array.from(order)
+    }
+  }
+
+  private flags(i: number): number {
+    return (this.meta[i] ?? 0) >>> 24
+  }
+
+  private patternEnd(i: number): number {
+    return (this.meta[i] ?? 0) & MAX_PATTERN_END
+  }
+
+  /** Line `i` as it was read. */
+  private lineAt(i: number): string {
+    return this.all.slice(this.starts[i] ?? 0, (this.starts[i + 1] ?? 1) - 1)
+  }
+
+  /** Where line `i`'s pattern starts: after the `@@` of an exception. */
+  private bodyStart(i: number): number {
+    return (this.starts[i] ?? 0) + ((this.flags(i) & FLAG_EXCEPTION) !== 0 ? 2 : 0)
+  }
+
+  /** The hostname line `i`'s `||` anchors to, lowercased (the line must have one). */
+  private hostAt(i: number): string {
+    const from = this.bodyStart(i) + 2
+    return this.all.slice(from, from + (this.hostLengths[i] ?? 0)).toLowerCase()
+  }
+
+  private applies(i: number, host: string): boolean {
+    const options = this.domains.get(i)
+    if (!options) return true
+    const [domains, excludedDomains] = options
+    if (excludedDomains && hostMatches(host, excludedDomains)) return false
+    if (domains && !hostMatches(host, domains)) return false
+    return true
+  }
+
+  /**
+   * Whether the rest of host-anchored line `i`'s pattern – what follows its `||host` – matches
+   * `url` from `at`, where the URL's hostname ends; null when the rest is not one this walk
+   * reads (a `*`, a character past ASCII), and the compiled predicate decides instead. It reads
+   * the pattern the way {@link compileUrlFilter}'s expression does: characters literal (case
+   * folded unless `$match-case`), `^` a separator character or the end, a final `|` the end, and
+   * nothing more needed once the pattern runs out. The URL's host already matched the anchor (its
+   * bucket is the hostname or one of its parents), so the pattern goes on right after it: no
+   * expression to compile or keep for each of a big bucket's thousands of paths.
+   */
+  private restMatches(i: number, url: string, at: number): boolean | null {
+    const caseSensitive = (this.flags(i) & FLAG_CASE_SENSITIVE) !== 0
+    const end = (this.starts[i] ?? 0) + this.patternEnd(i)
+    if (caseSensitive) {
+      // `$match-case` holds for the host too: it must be spelled as the URL spells it.
+      const hostLength = this.hostLengths[i] ?? 0
+      const from = this.bodyStart(i) + 2
+      for (let k = 0; k < hostLength; k++)
+        if (this.all.charCodeAt(from + k) !== url.charCodeAt(at - hostLength + k)) return false
+    }
+    let p = at
+    for (let k = this.bodyStart(i) + 2 + (this.hostLengths[i] ?? 0); k < end; k++) {
+      let c = this.all.charCodeAt(k)
+      if (c === 42 || c > 127) return null // `*`, or past ASCII
+      if (c === 94) {
+        // `^`: a separator, or the end of the URL (which every later `^` also matches).
+        if (p >= url.length) continue
+        if (!isSeparator(url.charCodeAt(p))) return false
+        p++
+        continue
+      }
+      if (c === 124 && k === end - 1) return p >= url.length // a final `|`
+      if (p >= url.length) return false
+      let u = url.charCodeAt(p)
+      if (!caseSensitive) {
+        if (c >= 65 && c <= 90) c += 32
+        if (u >= 65 && u <= 90) u += 32
+      }
+      if (c !== u) return false
+      p++
+    }
+    return true
+  }
+
+  /**
+   * Whether line `i`, found by its host or among the patterns, matches `url` (its host already
+   * did). A host-anchored pattern is walked in place where it can be ({@link restMatches});
+   * otherwise its predicate is compiled the first time it is asked for and kept. A `/regex/` a
+   * serialised form carries that does not compile matches nothing rather than throwing into a
+   * navigation.
+   */
+  private matches(i: number, url: string, restAt: number): boolean {
+    const flags = this.flags(i)
+    if ((flags & FLAG_HOST_ONLY) !== 0) return true
+    if (restAt >= 0 && (this.hostLengths[i] ?? 0) !== 0) {
+      const walked = this.restMatches(i, url, restAt)
+      if (walked !== null) return walked
+    }
+    let test = this.tests.get(i)
+    if (!test) {
+      const pattern = this.all.slice(this.bodyStart(i), (this.starts[i] ?? 0) + this.patternEnd(i))
+      const caseSensitive = (flags & FLAG_CASE_SENSITIVE) !== 0
+      if (isRegexPattern(pattern)) {
+        const re = compileRegexFilter(pattern.slice(1, -1), caseSensitive)
+        test = re ? (u: string) => re.test(u) : () => false
+      } else {
+        test = compileUrlFilter(pattern, caseSensitive)
+      }
+      this.tests.set(i, test)
+    }
+    return test(url)
+  }
+
+  /** The first entry of {@link hostOrder} whose host is not below `key`. */
+  private lowerBound(key: string): number {
+    let lo = 0
+    let hi = this.hostOrder.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (this.hostAt(this.hostOrder[mid] ?? 0) < key) lo = mid + 1
+      else hi = mid
+    }
+    return lo
   }
 
   /**
@@ -368,19 +562,14 @@ export class DocumentFilters {
    */
   serialize(): Uint8Array {
     const form: SerialisedForm = [DOCUMENT_FILTERS_FORMAT, [], [], [], [], []]
-    this.filters.forEach((f, index) => {
-      form[1].push(f.line)
-      form[2].push(
-        (f.exception ? FLAG_EXCEPTION : 0) |
-          (f.important ? FLAG_IMPORTANT : 0) |
-          (f.caseSensitive ? FLAG_CASE_SENSITIVE : 0) |
-          (f.pattern === null ? FLAG_HOST_ONLY : 0)
-      )
-      form[3].push(f.patternEnd)
-      // The hostname the regular expressions accept is ASCII, so lowercasing kept its length.
-      form[4].push(f.host === null ? 0 : f.host.length)
-      if (f.domains || f.excludedDomains) form[5].push([index, f.domains, f.excludedDomains])
-    })
+    for (let i = 0; i < this.size; i++) {
+      form[1].push(this.lineAt(i))
+      form[2].push(this.flags(i))
+      form[3].push(this.patternEnd(i))
+      form[4].push(this.hostLengths[i] ?? 0)
+      const options = this.domains.get(i)
+      if (options) form[5].push([i, options[0], options[1]])
+    }
     return new TextEncoder().encode(JSON.stringify(form))
   }
 
@@ -412,21 +601,24 @@ export class DocumentFilters {
       throw malformed()
     const domains = domainsOf(domainOptions, count)
     if (!domains) throw malformed()
-    const form: SerialisedForm = [
-      DOCUMENT_FILTERS_FORMAT,
-      lines,
-      flags,
-      patternEnds,
-      hostLengths,
-      []
-    ]
-    const out = new DocumentFilters()
+    const c = new Collector()
     for (let index = 0; index < count; index++) {
-      const f = filterOf(form, index, domains)
-      if (!f) throw malformed()
-      out.add(f)
+      const line = lines[index] ?? ''
+      const flag = flags[index] ?? 0
+      const patternEnd = patternEnds[index] ?? 0
+      const hostLength = hostLengths[index] ?? 0
+      const start = (flag & FLAG_EXCEPTION) !== 0 ? 2 : 0
+      if (flag > 15 || patternEnd < start || patternEnd > line.length) throw malformed()
+      // A host sits after the `||`; a pattern without one may be as short as `a`, `*` or nothing.
+      if (hostLength !== 0 && 2 + hostLength > patternEnd - start) throw malformed()
+      if ((flag & FLAG_HOST_ONLY) !== 0 && hostLength === 0) throw malformed()
+      const options = domains.get(index)
+      if (
+        !c.add(line, flag, patternEnd, hostLength, options?.[0] ?? null, options?.[1] ?? null, null)
+      )
+        throw malformed()
     }
-    return out
+    return new DocumentFilters(c)
   }
 
   /** Parse the document-level filters out of filter-list text (one or more lists). */
@@ -447,65 +639,102 @@ export class DocumentFilters {
         badfilters.add(kept.length ? `${t.slice(0, at + 1)}${kept.join(',')}` : t.slice(0, at))
       }
     }
-    const out = new DocumentFilters()
+    const c = new Collector()
     for (const text of list) {
       for (const line of text.split('\n')) {
         const t = line.trim()
         // Document filters always carry options.
         if (!t.includes('$') || (badfilters.size && badfilters.has(t))) continue
         const f = parseLine(t)
-        if (f) out.add(f)
+        if (!f) continue
+        const flags =
+          (f.exception ? FLAG_EXCEPTION : 0) |
+          (f.important ? FLAG_IMPORTANT : 0) |
+          (f.caseSensitive ? FLAG_CASE_SENSITIVE : 0) |
+          (f.pattern === null ? FLAG_HOST_ONLY : 0)
+        c.add(
+          f.line,
+          flags,
+          f.patternEnd,
+          f.host === null ? 0 : f.host.length,
+          f.domains,
+          f.excludedDomains,
+          f.test
+        )
       }
     }
-    return out
+    return new DocumentFilters(c)
   }
 
   get size(): number {
-    return this.lines.length
+    return this.meta.length
   }
 
-  /** Every filter that applies to `url`, host map first. */
-  private matching(url: string, exceptionsOnly: boolean): DocumentFilter[] {
+  /** The accepted lines, in the order they were read, so a host can cache them. */
+  get lines(): string[] {
+    return this.size === 0 ? [] : this.all.split('\n')
+  }
+
+  /** {@link lines} joined by newlines: what a host caches beside the serialised form. */
+  get text(): string {
+    return this.all
+  }
+
+  /** Every filter that applies to `url`, host matches first (the longest suffix first). */
+  private matching(url: string, exceptionsOnly: boolean): number[] {
     const host = hostnameOf(url) ?? ''
-    const found: DocumentFilter[] = []
-    if (host && this.hosts.size) {
+    const found: number[] = []
+    const restAt = host ? hostEndIn(url, host) : -1
+    const urlKey =
+      restAt >= 0 && restAt + 2 <= url.length
+        ? restKeyOf(url.charCodeAt(restAt), url.charCodeAt(restAt + 1))
+        : 0
+    const take = (i: number): void => {
+      if (exceptionsOnly && (this.flags(i) & FLAG_EXCEPTION) === 0) return
+      if (this.applies(i, host) && this.matches(i, url, restAt)) found.push(i)
+    }
+    if (host && this.hostOrder.length) {
       let start = 0
       for (;;) {
         const key = start === 0 ? host : host.slice(start)
-        const list = this.hosts.get(key)
-        if (list) {
-          for (const f of list)
-            if ((!exceptionsOnly || f.exception) && applies(f, host) && matches(f, url))
-              found.push(f)
+        // The entries whose host is `key`: from the first not below it to the first not below
+        // `key` + U+0000, the least string above it (a longer host sorts after its prefix).
+        const first = this.lowerBound(key)
+        const after = first < this.hostOrder.length ? this.lowerBound(`${key}\u0000`) : first
+        for (let k = first; k < after; k++) {
+          const i = this.hostOrder[k] ?? 0
+          // Two plain characters must be the URL's two (a key of 0 cannot be told apart).
+          const key2 = this.restKeys[i] ?? 0
+          if (key2 !== 0 && restAt >= 0 && key2 !== urlKey) continue
+          take(i)
         }
         const dot = host.indexOf('.', start)
         if (dot === -1) break
         start = dot + 1
       }
     }
-    for (const f of this.patterns) {
-      if ((!exceptionsOnly || f.exception) && applies(f, host) && matches(f, url)) found.push(f)
-    }
+    for (const i of this.patterns) take(i)
     return found
   }
 
   /** The verdict for a navigation to `url`, or null when no document filter applies. */
   decide(url: string): DocumentMatch | null {
-    if (this.lines.length === 0) return null
+    if (this.size === 0) return null
     const found = this.matching(url, false)
     if (found.length === 0) return null
-    const important = found.find((f) => f.important && !f.exception)
-    if (important) return { action: 'block', filter: important.line }
-    const exception = found.find((f) => f.exception)
-    if (exception) return { action: 'allow', filter: exception.line }
+    const blocking = (i: number): boolean => (this.flags(i) & FLAG_EXCEPTION) === 0
+    const important = found.find((i) => blocking(i) && (this.flags(i) & FLAG_IMPORTANT) !== 0)
+    if (important !== undefined) return { action: 'block', filter: this.lineAt(important) }
+    const exception = found.find((i) => !blocking(i))
+    if (exception !== undefined) return { action: 'allow', filter: this.lineAt(exception) }
     const block = found[0]
-    return block ? { action: 'block', filter: block.line } : null
+    return block === undefined ? null : { action: 'block', filter: this.lineAt(block) }
   }
 
   /** The `@@…$document` exception that whitelists the page at `documentUrl`, or null. */
   exception(documentUrl: string): string | null {
-    if (this.lines.length === 0) return null
+    if (this.size === 0) return null
     const found = this.matching(documentUrl, true)
-    return found[0]?.line ?? null
+    return found[0] === undefined ? null : this.lineAt(found[0])
   }
 }
