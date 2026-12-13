@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebStorage
+import androidx.webkit.CookieManagerCompat
 import androidx.webkit.WebStorageCompat
 import androidx.webkit.WebViewFeature
 import app.zen.chromium.blocking.Domains
@@ -56,6 +57,38 @@ class SiteData {
         }
         for ((setUrl, header) in headers) {
             jar.setCookie(setUrl, header) { main.post { if (--pending == 0) finish() } }
+        }
+    }
+
+    /**
+     * Every cookie each of `hosts` receives (`https://<host>/`), as Chromium's `Set-Cookie`-style
+     * lines with their attributes and values (`CookieManagerCompat.getCookieInfo`): sign-in sync
+     * reads the phone's jar this way, address by address, since WebView cannot list it whole
+     * (`core/sync/signIns.ts`). Replies `[{ host, lines }]`, or null where this WebView lacks the
+     * feature. Runs off the main thread; the lines go to the core, which seals them before they
+     * leave the phone.
+     */
+    fun cookieInfo(containerId: String, hosts: JSONArray, reply: (Any?) -> Unit) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)) {
+            reply(null)
+            return
+        }
+        val jar = Profiles.cookieManager(containerId)
+        val count = hosts.length().coerceAtMost(2_000)
+        reader.execute {
+            val out = JSONArray()
+            try {
+                for (i in 0 until count) {
+                    val host = hosts.optString(i).trim().lowercase()
+                    if (host.isEmpty() || !HOST.matches(host)) continue
+                    val lines = CookieManagerCompat.getCookieInfo(jar, "https://$host/")
+                    if (lines.isEmpty()) continue
+                    out.put(json("host" to host, "lines" to JSONArray(lines.take(400))))
+                }
+                main.post { reply(out) }
+            } catch (_: Exception) {
+                main.post { reply(null) }
+            }
         }
     }
 
@@ -181,6 +214,9 @@ class SiteData {
     }
 
     companion object {
+        /** A host name worth asking the jar about (no scheme, port, path or spaces). */
+        private val HOST = Regex("^[a-z0-9.-]{1,253}$")
+
         /** The viewer's cap (`SITE_DATA_ORIGIN_CAP` in the core). */
         const val ORIGIN_LIMIT = 1000
 

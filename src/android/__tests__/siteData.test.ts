@@ -180,3 +180,89 @@ describe('AndroidTabView.certificate', () => {
     })
   })
 })
+
+describe('AndroidSiteData and sign-in sync', () => {
+  const YEAR_MS = Date.now() + 365 * 86_400_000
+  const exp = new Date(YEAR_MS).toUTCString()
+
+  it('reads the jar address by address from getCookieInfo lines, each cookie once', async () => {
+    const { bridge, calls } = fakeBridge({
+      'site.cookieInfo': [
+        {
+          host: 'github.com',
+          lines: [
+            `user_session=S; domain=github.com; path=/; expires=${exp}; secure; httponly`,
+            `logged_in=yes; domain=.github.com; path=/; expires=${exp}`
+          ]
+        },
+        {
+          host: 'gist.github.com',
+          lines: [`logged_in=yes; domain=.github.com; path=/; expires=${exp}`, 'junk']
+        }
+      ]
+    })
+    const cookies = await new AndroidSiteData(bridge).probeCookies('default', [
+      'github.com',
+      'gist.github.com'
+    ])
+    expect(calls[0]).toEqual({
+      method: 'site.cookieInfo',
+      args: { containerId: 'default', hosts: ['github.com', 'gist.github.com'] }
+    })
+    expect(
+      cookies!.map((c) => `${c.domain}|${c.name}|${c.hostOnly ? 'host' : 'domain'}`).sort()
+    ).toEqual(['.github.com|logged_in|domain', 'github.com|user_session|host'])
+  })
+
+  it('answers null where the WebView cannot read attributes', async () => {
+    const { bridge } = fakeBridge({})
+    expect(await new AndroidSiteData(bridge).probeCookies('default', ['a.com'])).toBeNull()
+  })
+
+  it('replaces a site exactly: each stale cookie expired under its own domain and path, the new ones set', async () => {
+    const { bridge, calls } = fakeBridge({
+      'site.cookieInfo': [
+        {
+          host: 'x.com',
+          lines: [
+            `old=1; domain=.x.com; path=/; expires=${exp}; secure`,
+            `keep=1; domain=x.com; path=/; expires=${exp}`
+          ]
+        },
+        { host: 'app.x.com', lines: [`deep=1; domain=app.x.com; path=/; expires=${exp}`] }
+      ],
+      'site.setCookies': { set: 1 }
+    })
+    const keep = {
+      name: 'keep',
+      value: 'NEW',
+      domain: 'x.com',
+      path: '/',
+      secure: false,
+      httpOnly: false,
+      hostOnly: true
+    }
+    await new AndroidSiteData(bridge).replaceSiteCookies('default', 'x.com', [keep], {
+      hosts: ['app.x.com', 'other.org']
+    })
+    const probe = calls.find((c) => c.method === 'site.cookieInfo')!.args as { hosts: string[] }
+    expect(probe.hosts).toEqual(['x.com', 'www.x.com', 'app.x.com'])
+    const sets = calls
+      .filter((c) => c.method === 'site.setCookies')
+      .map((c) => (c.args as { cookies: { url: string; header: string }[] }).cookies)
+    expect(sets).toHaveLength(2)
+    const expired = sets[0]!.map((c) => c.header).sort()
+    expect(expired).toEqual([
+      expect.stringMatching(/^deep=; Path=\/; Expires=Thu, 01 Jan 1970/),
+      expect.stringMatching(/^old=; Domain=x\.com; Path=\/; Expires=Thu, 01 Jan 1970.*Secure/)
+    ])
+    expect(sets[1]).toEqual([{ url: 'http://x.com/', header: 'keep=NEW; Path=/' }])
+  })
+
+  it('a merge sets without clearing anything', async () => {
+    const { bridge, calls } = fakeBridge({ 'site.setCookies': { set: 1 } })
+    const c = { name: 'a', value: 'b', domain: '.x.com', path: '/', secure: true, httpOnly: true }
+    await new AndroidSiteData(bridge).replaceSiteCookies('default', 'x.com', [c], { merge: true })
+    expect(calls.map((x) => x.method)).toEqual(['site.setCookies'])
+  })
+})

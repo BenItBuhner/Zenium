@@ -13,6 +13,7 @@ import {
   isPrivateIpv4,
   joinDoor,
   pairingCode,
+  sessionProof,
   sweepAddresses,
   type DoorView
 } from '../pairing'
@@ -224,8 +225,24 @@ describe('attacks on the pairing', () => {
     expect((await d.handle('start', JSON.stringify({ commit }))).status).toBe(409)
     expect((await d.handle('result', JSON.stringify({ session: 'guess' }))).status).toBe(409)
     await d.decide(true)
+    const hostKey = fromBase64(start.key)
+    // A bystander who saw the session id go by cannot take the answer: it needs the joiner's key.
+    expect((await d.handle('result', JSON.stringify({ session: start.session }))).status).toBe(403)
+    const stranger = nacl.box.keyPair()
+    expect(
+      (
+        await d.handle(
+          'result',
+          JSON.stringify({
+            session: start.session,
+            proof: sessionProof(start.session, hostKey, stranger.secretKey)
+          })
+        )
+      ).status
+    ).toBe(403)
+    const proof = (): unknown => sessionProof(start.session, hostKey, keys.secretKey)
     const res = JSON.parse(
-      (await d.handle('result', JSON.stringify({ session: start.session }))).body
+      (await d.handle('result', JSON.stringify({ session: start.session, proof: proof() }))).body
     )
     expect(res.state).toBe('allowed')
     const opened = nacl.box.open(
@@ -236,7 +253,9 @@ describe('attacks on the pairing', () => {
     )
     expect(new TextDecoder().decode(opened!)).toBe(LINK)
     // Delivered once: the door is shut.
-    expect((await d.handle('result', JSON.stringify({ session: start.session }))).status).toBe(410)
+    expect(
+      (await d.handle('result', JSON.stringify({ session: start.session, proof: proof() }))).status
+    ).toBe(410)
   })
 
   it('refuses oversized and malformed bodies', async () => {

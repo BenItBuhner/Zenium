@@ -2228,9 +2228,32 @@ export interface SiteDataHost {
    * site's cookies not among them removed, the others set. An empty list signs the site out.
    * Analytics cookies the user's jar holds for the site may stay. Resolves with how many were set.
    */
-  replaceSiteCookies?(containerId: string, site: string, cookies: PortableCookie[]): Promise<number>
+  replaceSiteCookies?(
+    containerId: string,
+    site: string,
+    cookies: PortableCookie[],
+    options?: ReplaceSiteCookiesOptions
+  ): Promise<number>
+  /**
+   * The cookies each of `hosts` receives (`https://<host>/`), values included, for a host that
+   * cannot list its whole jar (Android WebView: `CookieManagerCompat.getCookieInfo`). Sign-in
+   * sync then reads the jar address by address and publishes a partial document
+   * (`core/sync/signIns.ts`). Absent where the host can list the jar (`jarCookies`) or cannot
+   * read attributes at all; resolves null where the engine turns out not to offer it.
+   */
+  probeCookies?(containerId: string, hosts: string[]): Promise<PortableCookie[] | null>
   /** Fire when any container's cookies changed (debounced by the caller); returns the unsubscribe. */
   watchCookies?(listener: () => void): () => void
+}
+
+export interface ReplaceSiteCookiesOptions {
+  /**
+   * Add and update `cookies` only, keeping the site's others: what a device that sees only part
+   * of its jar (the phone) sent cannot say which of this jar's cookies are gone.
+   */
+  merge?: boolean
+  /** Where a host that reads its jar by address looks for the site's cookies to clear. */
+  hosts?: string[]
 }
 
 export interface AppHost {

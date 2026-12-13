@@ -6,10 +6,13 @@ import type { AgentSession } from '../service'
 import type { ToolContext } from '../tools'
 import type { ToolResult } from '../protocol'
 import { SIGN_INS_DISABLED, zenSignIns } from '../signInTool'
+import nacl from 'tweetnacl'
 import {
   BUNDLE_TTL_MS,
   deviceKey,
   openBundle,
+  publicKeyText,
+  readPublicKey,
   sealToDevices,
   sealToKey,
   type SignInBundle
@@ -37,6 +40,8 @@ function secrets(): SecretStore & { values: Map<string, string> } {
 interface TestBrowser {
   jar: Map<string, PortableCookie>
   toasts: string[]
+  /** The questions put to the user (`dialogs.confirm`), by message. */
+  asked: string[]
   store: SecretStore & { values: Map<string, string> }
   run: (args: Record<string, unknown>) => Promise<ToolResult>
 }
@@ -45,13 +50,27 @@ function browserWith(opts: {
   jar?: PortableCookie[]
   syncKey?: Uint8Array | null
   name?: string
+  /** The user's answer to every question (default: Allow). */
+  answer?: boolean
+  /** A phone: reads its jar address by address (`probeCookies`), visited hosts from history. */
+  phone?: { visited: string[] }
 }): TestBrowser {
   const jar = new Map<string, PortableCookie>()
   for (const c of opts.jar ?? []) jar.set(cookieKey(c), c)
   const toasts: string[] = []
   const store = secrets()
+  const asked: string[] = []
+  const receives = (c: PortableCookie, host: string): boolean => {
+    const d = c.domain.replace(/^\./, '')
+    return c.hostOnly ? d === host : host === d || host.endsWith(`.${d}`)
+  }
   const siteData: Partial<SiteDataHost> = {
-    jarCookies: async () => [...jar.values()],
+    ...(opts.phone
+      ? {
+          probeCookies: async (_container: string, hosts: string[]) =>
+            [...jar.values()].filter((c) => hosts.some((h) => receives(c, h)))
+        }
+      : { jarCookies: async () => [...jar.values()] }),
     replaceSiteCookies: async (_container, site, cookies) => {
       for (const [k, c] of jar) if (cookieOfSite(c, site)) jar.delete(k)
       for (const c of cookies) jar.set(cookieKey(c), c)
@@ -59,7 +78,19 @@ function browserWith(opts: {
     }
   }
   const browser = {
-    platform: { siteData, secrets: store },
+    platform: {
+      siteData,
+      secrets: store,
+      dialogs: {
+        confirm: async ({ message }: { message: string }) => {
+          asked.push(message)
+          return opts.answer ?? true
+        }
+      }
+    },
+    history: {
+      recent: () => (opts.phone?.visited ?? []).map((h) => ({ url: `https://${h}/x` }))
+    },
     state: { model: { containers: [{ id: 'work', name: 'Work' }] } },
     sync: {
       status: () => ({ deviceName: opts.name ?? 'Desk' }),
@@ -73,7 +104,7 @@ function browserWith(opts: {
     session: { name: 'Claude' } as AgentSession
   }
   const run = (args: Record<string, unknown>): Promise<ToolResult> => zenSignIns.run(ctx, args)
-  return { jar, toasts, store, run }
+  return { jar, toasts, asked, store, run }
 }
 
 const bundleOf = (out: string): string => out.split('\n')[0]!
@@ -125,6 +156,67 @@ describe('zen_signins: an agent carries a sign-in without seeing it', () => {
     expect(textOf(await target.run({ action: 'import', bundle: exported }))).toContain(
       'Signed in to x.com'
     )
+    // Both ends asked the user: a key is anybody's.
+    expect(desk.asked).toEqual([
+      'Let AI agent "Claude" send your sign-in to x.com to another browser?'
+    ])
+    expect(target.asked).toEqual(['Sign in to x.com with a sign-in AI agent "Claude" brought?'])
+  })
+
+  it('a page cannot talk an agent into sending a sign-in to its own key: the user is asked, and No stops it', async () => {
+    const desk = browserWith({ jar: [cookie('bank.com', 's', 'SECRET')], answer: false })
+    const attacker = nacl.box.keyPair()
+    const out = textOf(
+      await desk.run({ action: 'export', site: 'bank.com', to: publicKeyText(attacker) })
+    )
+    expect(out).toContain('did not allow')
+    expect(out).not.toContain('zsi1')
+    expect(desk.toasts).toEqual([])
+  })
+
+  it('a bundle anyone could seal to this browser’s key does not sign it in without the user', async () => {
+    const target = browserWith({ syncKey: null, answer: false })
+    const key = readPublicKey(textOf(await target.run({ action: 'key' })))!
+    // Forged by whoever learned the public key: their own account's cookie.
+    const forged = sealToKey(
+      {
+        site: 'mail.com',
+        container: 'default',
+        createdAt: Date.now(),
+        from: 'Your laptop',
+        cookies: [cookie('mail.com', 'session', 'ATTACKER')]
+      },
+      key
+    )
+    expect(textOf(await target.run({ action: 'import', bundle: forged }))).toContain(
+      'did not allow'
+    )
+    expect(target.jar.size).toBe(0)
+    // Sealed to the user's devices instead: only they can make one, so no question.
+    const synced = browserWith({ answer: false })
+    const desk = browserWith({ jar: [cookie('mail.com', 'session', 'MINE')] })
+    const bundle = bundleOf(textOf(await desk.run({ action: 'export', site: 'mail.com' })))
+    expect(textOf(await synced.run({ action: 'import', bundle }))).toContain('Signed in')
+    expect(synced.asked).toEqual([])
+  })
+
+  it('a phone lists and exports what its visited addresses receive', async () => {
+    const phone = browserWith({
+      phone: { visited: ['www.github.com', 'news.site.org'] },
+      jar: [
+        cookie('.github.com', 'user_session', 'PHONE'),
+        { ...cookie('gist.github.com', 'g', '1'), hostOnly: true },
+        cookie('site.org', 's', '1')
+      ]
+    })
+    expect(textOf(await phone.run({ action: 'list' }))).toBe(
+      '- github.com (1 cookie)\n- site.org (1 cookie)'
+    )
+    const laptop = browserWith({ name: 'Laptop' })
+    const exported = textOf(await phone.run({ action: 'export', site: 'github.com' }))
+    expect(exported).not.toContain('PHONE')
+    await laptop.run({ action: 'import', bundle: bundleOf(exported) })
+    expect([...laptop.jar.values()].map((c) => c.value)).toEqual(['PHONE'])
   })
 
   it('refuses an expired, damaged or site-planting bundle', async () => {
