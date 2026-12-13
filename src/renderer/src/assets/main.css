@@ -16751,6 +16751,12 @@ ol.zen-page-prose-list {
 .zen-settings-two-pane .zen-settings-pane .zen-settings-group + .zen-settings-group {
   margin-top: 28px;
 }
+.zen-settings-two-pane
+  .zen-settings-pane
+  .zen-settings-group
+  + .zen-settings-group:not(:has(> .zen-settings-heading)) {
+  margin-top: 8px;
+}
 .zen-settings-two-pane .zen-settings-pane .zen-settings-heading {
   margin: 0 4px 8px;
   padding: 0;
