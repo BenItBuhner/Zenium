@@ -1,7 +1,15 @@
 import type { JSX } from 'react'
 import { Check, CircleAlert } from 'lucide-react'
-import type { FormFactor, ImportKind, ImportProgress, ImportSource, UIState } from '@shared/types'
+import type {
+  FormFactor,
+  ImportKind,
+  ImportProgress,
+  ImportSource,
+  LinkedBrowserStatus,
+  UIState
+} from '@shared/types'
 import { run } from '@renderer/lib/api'
+import { relativeTime } from '@renderer/lib/utils'
 import {
   FILE_SOURCE,
   KIND_LABEL,
@@ -12,6 +20,7 @@ import {
   lastImportLine,
   listNames,
   outcomeLines,
+  profileLabel,
   reportedKinds,
   resultCaption,
   resultHeadline,
@@ -81,7 +90,10 @@ const BROWSER_KEYWORDS = [
 
 export function importGroups(ctx: SectionContext): RowGroup[] {
   const { state, tab } = ctx
-  const groups: RowGroup[] = [browserGroup(ctx), fileDialogGroup(tab.id), fileRowsGroup(state)]
+  const groups: RowGroup[] = [browserGroup(ctx)]
+  const keep = keepInSyncGroup(ctx)
+  if (keep) groups.push(keep)
+  groups.push(fileDialogGroup(tab.id), fileRowsGroup(state))
   const last = finishedImport(state.import)
   if (last) groups.push(lastImportGroup(last, tab.id))
   groups.push(exportGroup(state, tab.id))
@@ -132,6 +144,57 @@ function browserGroup({ tab, importSources }: SectionContext): RowGroup {
       }
     ]
   }
+}
+
+/**
+ * "Keep in sync": a switch per browser profile found on this computer (`import.link`). On, the
+ * profile is followed in the background – bookmarks both ways, history and passwords in – and
+ * the row's one line says how the last run went. Only where the host lists linkable browsers.
+ */
+export function keepInSyncGroup({ state, importSources }: SectionContext): RowGroup | null {
+  const statuses = state.linkedBrowsers
+  if (!statuses || !importSources) return null
+  const browsers = browserSources(importSources)
+  if (browsers.length === 0) return null
+  const rows: SettingsRow[] = browsers.map((source): SettingsRow => {
+    const siblings = browsers.filter((s) => s.browser === source.browser)
+    const status = statuses.find((l) => l.source === source.id)
+    return {
+      kind: 'switch',
+      id: `import-link:${source.id}`,
+      label:
+        siblings.length > 1
+          ? `${source.browserName} · ${profileLabel(source, siblings)}`
+          : source.browserName,
+      description: status ? linkLine(status, source) : undefined,
+      tone: status?.error ? 'danger' : undefined,
+      keywords: ['sync', 'keep in sync', 'two way', 'bookmarks', 'history', 'passwords'],
+      layouts: MOUSE,
+      checked: status !== undefined,
+      onChange: (on) => run('import.link', { source: source.id, on })
+    }
+  })
+  return {
+    id: 'import-keep-in-sync',
+    heading: 'Keep in sync',
+    description: 'Bookmarks both ways. History and passwords come in.',
+    layouts: MOUSE,
+    rows
+  }
+}
+
+/** A linked profile's one line: syncing, the failure, a wait on the browser, or when it last ran. */
+export function linkLine(
+  status: LinkedBrowserStatus,
+  source: ImportSource,
+  now = Date.now()
+): string {
+  if (status.syncing) return 'Syncing…'
+  if (status.error) return status.error
+  if (status.waiting > 0)
+    return `${status.waiting} new ${status.waiting === 1 ? 'bookmark goes' : 'bookmarks go'} out when ${source.browserName} closes`
+  if (status.lastSync === null) return 'Starting…'
+  return `Synced ${relativeTime(status.lastSync, now).toLowerCase()}`
 }
 
 /**

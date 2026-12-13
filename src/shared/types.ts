@@ -2484,6 +2484,24 @@ export interface ImportSource {
   limits: Partial<Record<ImportKind, string>>
 }
 
+/**
+ * One browser profile kept in sync (Settings › Import › Keep in sync, `core/import/linkedBrowsers`):
+ * bookmarks both ways (new ones only go out to it, and only while it is closed), history and
+ * passwords in.
+ */
+export interface LinkedBrowserStatus {
+  /** The `ImportSource.id`. */
+  source: string
+  /** When the last sync finished without an error; null before the first. */
+  lastSync: number | null
+  /** A sync is running now. */
+  syncing: boolean
+  /** Bookmarks saved in Zenium waiting for the other browser to close. */
+  waiting: number
+  /** The last failure, in plain words; null when the last run went through. */
+  error: string | null
+}
+
 /** What one kind of an import did; the counts are items, never bytes. */
 export interface ImportKindOutcome {
   /** Items written into Zenium. */
@@ -5539,6 +5557,8 @@ export interface UIState {
   readAloud: ReadAloudState | null
   /** The import from another browser or file that is running or just finished; null otherwise. */
   import: ImportProgress | null
+  /** The browsers on this computer kept in sync with Zenium (Settings › Import); absent where none can be. */
+  linkedBrowsers?: LinkedBrowserStatus[]
   /**
    * The settled text selection the chrome's mini menu stands over (CT-39): its tab, text, box
    * and chips; null while nothing is selected. Desktop hosts with `capabilities.selectionMenu`.
@@ -7021,6 +7041,11 @@ export interface Commands {
   'import.cancel': { args: void; result: boolean }
   /** Drop the finished import from `UIState.import` (the dialog closed). */
   'import.dismiss': { args: void; result: void }
+  /**
+   * Keep a browser profile on this computer in sync with Zenium (`ImportSource.id`), or stop.
+   * Turning it on syncs at once; resolves with the statuses after.
+   */
+  'import.link': { args: { source: string; on: boolean }; result: LinkedBrowserStatus[] }
 
   'download.pause': { args: { id: string }; result: void }
   'download.resume': { args: { id: string }; result: void }

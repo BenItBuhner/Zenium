@@ -50,10 +50,16 @@ export function chromiumTransition(raw: unknown): HistoryTransition | null {
 
 export function chromiumHistoryVisits(
   db: ImportDatabase,
-  now: number = Date.now()
+  now: number = Date.now(),
+  since = 0
 ): ImportedVisits {
   const out: ImportedVisits = { visits: [], skipped: 0 }
-  for (const row of db.all(CHROMIUM_HISTORY_SQL)) {
+  const bound = since > 0 ? BigInt(Math.floor(since)) * 1000n + 11_644_473_600_000_000n : null
+  const sql =
+    bound === null
+      ? CHROMIUM_HISTORY_SQL
+      : CHROMIUM_HISTORY_SQL.replace(/\nORDER BY/, `\nWHERE v.visit_time > ${bound}\nORDER BY`)
+  for (const row of db.all(sql)) {
     const url = typeof row.url === 'string' ? row.url : ''
     const at = webkitToEpochMs(row.visit_time, now)
     const transition = chromiumTransition(row.transition)
@@ -99,9 +105,20 @@ export function firefoxTransition(raw: unknown): HistoryTransition | null {
   return mapped === undefined ? 'other' : mapped
 }
 
-export function firefoxHistoryVisits(db: ImportDatabase, now: number = Date.now()): ImportedVisits {
+export function firefoxHistoryVisits(
+  db: ImportDatabase,
+  now: number = Date.now(),
+  since = 0
+): ImportedVisits {
   const out: ImportedVisits = { visits: [], skipped: 0 }
-  for (const row of db.all(FIREFOX_HISTORY_SQL)) {
+  const sql =
+    since > 0
+      ? FIREFOX_HISTORY_SQL.replace(
+          /\nORDER BY/,
+          `\nWHERE v.visit_date > ${BigInt(Math.floor(since)) * 1000n}\nORDER BY`
+        )
+      : FIREFOX_HISTORY_SQL
+  for (const row of db.all(sql)) {
     const url = typeof row.url === 'string' ? row.url : ''
     const at = prTimeToEpochMs(row.visit_date, now)
     const transition = firefoxTransition(row.visit_type)

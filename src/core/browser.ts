@@ -109,6 +109,7 @@ import { MANAGED_MENU_WAIT_MS, ManagedService } from './managed'
 import { DefaultBrowserService } from './defaultBrowser'
 import { spacesExportFolder } from './import/exportSpaces'
 import { ImportService } from './import/service'
+import { LinkedBrowsers } from './import/linkedBrowsers'
 import { BackgroundWork } from './background/work'
 import { BlockingService } from './blocking/service'
 import { ProtectionService } from './protection/service'
@@ -365,6 +366,8 @@ export class Browser {
   readonly managed: ManagedService
   /** Chrome's "Import bookmarks and settings": other browsers' profiles and picked files (ID-23). */
   readonly imports: ImportService
+  /** Settings › Import › Keep in sync: other browsers on this computer followed in the background. */
+  readonly linkedBrowsers: LinkedBrowsers
   /**
    * The heavy parsing and hashing of the services' downloads (the filter lists, the Safe Browsing
    * feeds), in the host's worker where it has one, and the demo harness's hold on the startup
@@ -663,6 +666,7 @@ export class Browser {
     this.connectivity = new ConnectivityService(this)
     this.managed = new ManagedService(this)
     this.imports = new ImportService(this)
+    this.linkedBrowsers = new LinkedBrowsers(this)
     this.blocking = new BlockingService(this)
     this.protection = new ProtectionService(this)
     this.contentRules = new ContentRulesService(this)
@@ -732,7 +736,8 @@ export class Browser {
       spellcheck: this.spellcheck.uiState(),
       readAloud: this.readAloud.uiState(),
       selectionMenu: this.selectionMenu.uiState(win),
-      import: this.imports.uiState()
+      import: this.imports.uiState(),
+      linkedBrowsers: this.linkedBrowsers.status()
     })
     this.handlers = this.commandHandlers()
   }
@@ -1706,6 +1711,7 @@ export class Browser {
     this.liveFolders.start()
     void this.extensions.start()
     this.sync.start()
+    this.linkedBrowsers.start()
     this.agents.start()
     this.updates.start()
     this.passwords.start()
@@ -3049,6 +3055,7 @@ export class Browser {
     this.unusedPermissions.stop()
     this.background.stop()
     this.translate.stop()
+    this.linkedBrowsers.stop()
     this.mediaSession.dispose()
     this.passwords.shutdown()
     // The pages on screen have scrolled since their stacks were last read.
@@ -4203,6 +4210,7 @@ export class Browser {
         this.imports.run(source, kinds, win, { primaryPassword }),
       'import.cancel': () => this.imports.cancel(),
       'import.dismiss': () => this.imports.dismiss(),
+      'import.link': ({ source, on }) => this.linkedBrowsers.link(source, on),
 
       'download.pause': ({ id }) => this.downloads.pause(id),
       'download.resume': ({ id }) => this.downloads.resume(id),

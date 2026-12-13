@@ -48,3 +48,11 @@ export function coreDataToEpochMs(value: unknown, now: number = Date.now()): num
   if (s === null || s <= 0) return undefined
   return plausible((s + CORE_DATA_EPOCH_OFFSET_S) * 1000, now)
 }
+
+/**
+ * The other way: milliseconds since 1970 as Chrome's microseconds since 1601, as the decimal
+ * string its files hold (the value is past 2^53, so it is built with a BigInt).
+ */
+export function epochMsToWebkit(ms: number): string {
+  return (BigInt(Math.round(ms)) * 1000n + 11_644_473_600_000_000n).toString()
+}
