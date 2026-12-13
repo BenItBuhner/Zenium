@@ -42,6 +42,8 @@ interface TestBrowser {
   toasts: string[]
   /** The questions put to the user (`dialogs.confirm`), by message. */
   asked: string[]
+  /** The detail line under each question, in the same order. */
+  details: string[]
   store: SecretStore & { values: Map<string, string> }
   run: (args: Record<string, unknown>) => Promise<ToolResult>
 }
@@ -60,6 +62,7 @@ function browserWith(opts: {
   const toasts: string[] = []
   const store = secrets()
   const asked: string[] = []
+  const details: string[] = []
   const receives = (c: PortableCookie, host: string): boolean => {
     const d = c.domain.replace(/^\./, '')
     return c.hostOnly ? d === host : host === d || host.endsWith(`.${d}`)
@@ -82,8 +85,9 @@ function browserWith(opts: {
       siteData,
       secrets: store,
       dialogs: {
-        confirm: async ({ message }: { message: string }) => {
+        confirm: async ({ message, detail }: { message: string; detail?: string }) => {
           asked.push(message)
+          details.push(detail ?? '')
           return opts.answer ?? true
         }
       }
@@ -104,7 +108,7 @@ function browserWith(opts: {
     session: { name: 'Claude' } as AgentSession
   }
   const run = (args: Record<string, unknown>): Promise<ToolResult> => zenSignIns.run(ctx, args)
-  return { jar, toasts, asked, store, run }
+  return { jar, toasts, asked, details, store, run }
 }
 
 const bundleOf = (out: string): string => out.split('\n')[0]!
@@ -161,6 +165,8 @@ describe('zen_signins: an agent carries a sign-in without seeing it', () => {
       'Let AI agent "Claude" send your sign-in to x.com to another browser?'
     ])
     expect(target.asked).toEqual(['Sign in to x.com with a sign-in AI agent "Claude" brought?'])
+    // The prompt names the key the way the other browser shows it, so the user can compare.
+    expect(desk.details[0]).toContain(`key starts ${key.slice(0, 8)}`)
   })
 
   it('a page cannot talk an agent into sending a sign-in to its own key: the user is asked, and No stops it', async () => {
