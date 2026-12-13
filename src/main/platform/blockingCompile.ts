@@ -227,7 +227,7 @@ export const GHOSTERY_COMPILE_TASK: BackgroundTask<GhosteryCompileInput, Ghoster
     for (const scope of scopes) {
       const { engine, documents } = compileGhosteryEngine(scope.parts)
       const bytes = engine.serialize()
-      const lines = documents.lines.join('\n')
+      const lines = documents.text
       const documentsBin = documents.serialize()
       out.push({ partition: scope.partition, engine: bytes, documents: lines, documentsBin })
       if (scope.cache) {

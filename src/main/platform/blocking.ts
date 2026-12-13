@@ -763,7 +763,7 @@ export class GhosteryTextMatcher implements TextMatcher, CspSource {
     writeGhosteryCache(
       { ...this.cachePaths(scope.partition), fingerprint, version: this.cacheVersion },
       engine.serialize(),
-      documents.lines.join('\n'),
+      documents.text,
       documents.serialize()
     )
   }

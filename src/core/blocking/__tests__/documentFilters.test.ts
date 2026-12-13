@@ -196,6 +196,36 @@ describe('DocumentFilters', () => {
     expect(read.decide('https://opera.com@other.example/admaven')).toBeNull()
     expect(read.decide('https://opera.com/admaven')).toMatchObject({ action: 'block' })
   })
+
+  it('decides a host with tens of thousands of path filters quickly, without building them all', () => {
+    // URLhaus files ~150k `||raw.githubusercontent.com/...` lines under one host. Every one
+    // used to become a compiled regular expression on the first visit to that host (seconds
+    // of main-thread work, ~250 MB). They are now checked in place against the text.
+    const lines: string[] = []
+    for (let i = 0; i < 40_000; i++) lines.push(`||big.example/user${i}/repo/file.exe^$all`)
+    lines.push('||big.example/CaseSensitive/$document,match-case')
+    lines.push('@@||big.example/user7/repo/$document')
+    lines.push('||big.example/a^b|$document')
+    const f = DocumentFilters.parse([lines.join('\n')])
+    const started = performance.now()
+    expect(f.decide('https://big.example/')).toBeNull()
+    expect(performance.now() - started).toBeLessThan(1500)
+    expect(f.decide('https://big.example/user123/repo/file.exe')).toMatchObject({
+      action: 'block'
+    })
+    expect(f.decide('https://big.example/USER123/Repo/file.exe?x')).toMatchObject({
+      action: 'block'
+    })
+    expect(f.decide('https://big.example/user123/repo/file.exe2')).toBeNull()
+    expect(f.decide('https://big.example/user7/repo/file.exe')).toMatchObject({
+      action: 'allow'
+    })
+    expect(f.decide('https://big.example/CaseSensitive/x')).toMatchObject({ action: 'block' })
+    expect(f.decide('https://big.example/casesensitive/x')).toBeNull()
+    expect(f.decide('https://big.example/a/b')).toMatchObject({ action: 'block' })
+    expect(f.decide('https://big.example/a/bc')).toBeNull()
+    expect(f.decide('https://big.example@other.example/user123/repo/file.exe')).toBeNull()
+  })
 })
 
 describe('the serialised form', () => {
