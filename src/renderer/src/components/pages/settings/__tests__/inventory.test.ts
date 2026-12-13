@@ -687,23 +687,17 @@ const INVENTORY: Record<string, readonly string[]> = {
   // behind each row's ⋯.
   apps: ['Notes'],
   agents: [
-    'Enable the MCP server',
+    'Let agents control Zenium',
+    'Allow other devices on Wi-Fi',
     'Port',
-    'Allow devices on the local network',
-    'Connection token',
-    'Regenerate token',
-    'Default mode for new agents',
-    'Show the agent’s cursor',
-    'Ask before a new agent connects',
-    'Allow agents to run JavaScript in pages',
-    // The Coding agents group (desktop hosts): the status row, a row per agent found (Codex is
-    // not on this computer, so it has none), the skill's row, Set up again and Remove.
-    'Status',
-    'Claude Code',
-    'Cursor',
-    'zenium-browser skill',
-    'Set up again',
-    'Remove from every agent'
+    'Token',
+    'New token',
+    'Work in',
+    'Show agent cursor',
+    'Ask before new agents connect',
+    'Let agents run scripts in pages',
+    // The Coding agents group (desktop hosts): one row, one button.
+    'Coding agents'
   ],
   passwords: ['Manage passwords', 'Offer to save passwords', 'Ask again before showing or copying'],
   // #259's Import (ID-23): the pane's two dialog rows; the last import's one row comes and goes.
@@ -991,7 +985,7 @@ describe('the AI Agents › Coding agents group', () => {
   it('comes first in AI Agents, and only on hosts with coding agents', () => {
     const model = build({ clients: [], error: null })
     expect(model.groups[0].id).toBe('coding-agents')
-    expect(group(model).heading).toBe('Coding agents')
+    expect(group(model).rows.map((r) => r.label)).toEqual(['Coding agents'])
     expect(
       build({ clients: [], error: null }, undefined, {
         ...ELECTRON,
@@ -1000,17 +994,17 @@ describe('the AI Agents › Coding agents group', () => {
     ).not.toContain('coding-agents')
   })
 
-  it('says when no agent is on this computer and still offers the one button', () => {
+  it('is one row with one button: Set up when nothing is found yet', () => {
     const g = group(build({ clients: [client('codex', 'Codex', false, false)], error: null }))
-    expect(findRow([g], 'agents-status')?.description).toBe(
-      'No coding agents found on this computer'
-    )
-    expect(g.rows.map((r) => r.id)).toEqual(['agents-status', 'agents-skill', 'agents-setup'])
-    expect(findRow([g], 'agents-setup')?.label).toBe('Set up every agent')
+    expect(g.rows.map((r) => r.id)).toEqual(['agents-setup'])
+    const setup = findRow([g], 'agents-setup')
+    if (setup?.kind !== 'action') throw new Error('not an action')
+    expect(setup.description).toBe('No agents found')
+    expect(setup.button).toBe('Set up')
   })
 
-  it('lists the agents found, counts the ones set up, and offers Remove once anything is in', () => {
-    const g = group(
+  it('counts the agents and names no files: Set up while one waits, Remove once all are in', () => {
+    const waiting = group(
       build({
         clients: [
           client('claude', 'Claude Code', true, true),
@@ -1020,24 +1014,33 @@ describe('the AI Agents › Coding agents group', () => {
         error: null
       })
     )
-    expect(findRow([g], 'agents-status')?.description).toBe('Set up for 1 of 2 agents found')
-    expect(findRow([g], 'agent-client:claude')?.description).toBe('~/.claude/mcp.json')
-    expect(findRow([g], 'agent-client:cursor')?.description).toBe(
-      'Not set up yet · ~/.cursor/mcp.json'
+    expect(waiting.rows.map((r) => r.id)).toEqual(['agents-setup'])
+    expect(findRow([waiting], 'agents-setup')?.description).toBe('1 new agent found')
+    const done = group(
+      build({
+        clients: [
+          client('claude', 'Claude Code', true, true),
+          client('cursor', 'Cursor', true, true)
+        ],
+        error: null
+      })
     )
-    expect(findRow([g], 'agent-client:codex')).toBeNull()
-    expect(findRow([g], 'agents-setup')?.label).toBe('Set up again')
-    expect(findRow([g], 'agents-remove')?.label).toBe('Remove from every agent')
+    const remove = findRow([done], 'agents-remove')
+    if (remove?.kind !== 'action') throw new Error('not an action')
+    expect(remove.description).toBe('Connected to 2 agents')
+    expect(remove.button).toBe('Remove')
+    expect(JSON.stringify(done)).not.toContain('mcp.json')
   })
 
-  it('shows a failure on its agent’s row and on the status line', () => {
+  it('shows a failure as the row’s line, in the danger tone, with Try again', () => {
     const note = 'Could not add: ~/.cursor/mcp.json is not valid JSON, so Zenium left it alone'
     const g = group(
       build({ clients: [client('cursor', 'Cursor', true, false, note)], error: note })
     )
-    const status = findRow([g], 'agents-status')!
-    expect(status.description).toBe(note)
-    expect(status.tone).toBe('danger')
-    expect(findRow([g], 'agent-client:cursor')?.tone).toBe('danger')
+    const setup = findRow([g], 'agents-setup')
+    if (setup?.kind !== 'action') throw new Error('not an action')
+    expect(setup.description).toBe(note)
+    expect(setup.tone).toBe('danger')
+    expect(setup.button).toBe('Try again')
   })
 })

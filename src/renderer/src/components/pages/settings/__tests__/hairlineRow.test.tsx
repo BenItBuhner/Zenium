@@ -59,9 +59,15 @@ const group = (rows: SettingsRow[]): RowGroup => ({
   rows
 })
 
-/** The group's children in order: `hr` for the hairline, else the row's id. */
+/** The group's children in order (inside the desktop's card): `hr` for the hairline, else the row's id. */
 const sequence = (h: HTMLElement): string[] =>
-  [...h.querySelector('[data-group="sync-devices"]')!.children]
+  [
+    ...(
+      h.querySelector('[data-group="sync-devices"] > .zen-settings-card') ??
+      h.querySelector('[data-group="sync-devices"]')!
+    ).children
+  ]
+
     .filter((el) => el.tagName !== 'H3')
     .map((el) => (el.tagName === 'HR' ? 'hr' : (el.getAttribute('data-row') ?? el.tagName)))
 

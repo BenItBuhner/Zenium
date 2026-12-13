@@ -201,7 +201,9 @@ describe('a disabled settings row dims once (§9.30)', () => {
     expect(rules.map((r) => `${r.selector} { ${r.declarations} }`)).toEqual([
       '.zen-v2-checkbox:disabled { opacity: 0.4; }',
       '.zen-v2-check-row:has(.zen-v2-checkbox:disabled) > * { opacity: 0.4; }',
-      '.zen-v2-check-row > * .zen-v2-checkbox:disabled { opacity: 1; }'
+      '.zen-v2-check-row > * .zen-v2-checkbox:disabled { opacity: 1; }',
+      // The desktop's switch takes the primitive's one .4 the same way.
+      '.zen-v2-check-row:has(.zen-settings-switch:disabled) > * { opacity: 0.4; }'
     ])
     const sheet = document.createElement('style')
     sheet.textContent = rules.map((r) => `${r.selector} { ${r.declarations} }`).join('\n')
@@ -239,7 +241,7 @@ describe('a disabled settings row dims once (§9.30)', () => {
       const el = render(<RowView row={dependent} ctx={ctx} variant="desktop" />)
       const row = el.querySelector<HTMLElement>('[data-row="sidebar-hover-expand"]')!
       expect(row.classList.contains('zen-v2-check-row')).toBe(true)
-      const box = row.querySelector<HTMLInputElement>('.zen-v2-checkbox')!
+      const box = row.querySelector<HTMLInputElement>('.zen-settings-switch')!
       const text = row.querySelector<HTMLElement>('.zen-settings-row-text')!
       expect(box.disabled).toBe(true)
       expect(box.parentElement).toBe(row)
@@ -253,7 +255,7 @@ describe('a disabled settings row dims once (§9.30)', () => {
       expect(effective(box, row)).not.toBeCloseTo(0.16, 2)
       // Two rules reach the row's own box – its own and the row's – and both say .4: whichever
       // an engine lets win, the box resolves to .4, and none holds it at 1 beside the label.
-      expect(reaching(box)).toEqual(['opacity: 0.4;', 'opacity: 0.4;'])
+      expect(reaching(box)).toEqual(['opacity: 0.4;'])
       expect(reaching(text)).toEqual(['opacity: 0.4;'])
       expect(reaching(row)).toEqual([])
       // An enabled row dims nothing.
@@ -263,7 +265,7 @@ describe('a disabled settings row dims once (§9.30)', () => {
         )
       )
       const liveRow = el.querySelector<HTMLElement>('[data-row="sidebar-hover-expand"]')!
-      const liveBox = liveRow.querySelector<HTMLInputElement>('.zen-v2-checkbox')!
+      const liveBox = liveRow.querySelector<HTMLInputElement>('.zen-settings-switch')!
       expect(liveBox.disabled).toBe(false)
       expect(effective(liveBox, liveRow)).toBe(1)
       expect(effective(liveRow.querySelector('.zen-settings-row-text')!, liveRow)).toBe(1)
@@ -372,9 +374,9 @@ describe('a disabled settings row dims once (§9.30)', () => {
     const sheet = document.createElement('style')
     sheet.textContent = [
       ':root { --v2-text: rgb(21 20 26); --v2-text-deemphasized: rgb(21 20 26 / 0.69); }',
-      `.zen-v2-check-row:has(.zen-v2-checkbox:disabled) > * { ${declarations(css, ['.zen-v2-check-row:has(.zen-v2-checkbox:disabled) > *'])} }`,
+      `.zen-v2-check-row:has(.zen-settings-switch:disabled) > * { ${declarations(css, ['.zen-v2-check-row:has(.zen-settings-switch:disabled) > *'])} }`,
       `.zen-settings-description { ${declarations(css, ['.zen-settings-description'])} }`,
-      `.zen-settings-check-row:has(.zen-v2-checkbox:disabled) .zen-settings-description { ${declarations(css, ['.zen-settings-check-row:has(.zen-v2-checkbox:disabled) .zen-settings-description'])} }`
+      `.zen-settings-check-row:has(.zen-settings-switch:disabled) .zen-settings-description { ${declarations(css, ['.zen-settings-check-row:has(.zen-settings-switch:disabled) .zen-settings-description'])} }`
     ].join('\n')
     document.head.appendChild(sheet)
     try {
@@ -383,7 +385,7 @@ describe('a disabled settings row dims once (§9.30)', () => {
       expect(row.classList.contains('zen-settings-check-row')).toBe(true)
       expect(row.classList.contains('zen-settings-row-disabled')).toBe(false)
       expect(row.getAttribute('aria-disabled')).toBe('true')
-      expect(row.querySelector<HTMLInputElement>('.zen-v2-checkbox')!.disabled).toBe(true)
+      expect(row.querySelector<HTMLInputElement>('.zen-settings-switch')!.disabled).toBe(true)
       const text = row.querySelector<HTMLElement>('.zen-settings-row-text')!
       const description = row.querySelector<HTMLElement>('.zen-settings-description')!
       // One number, the primitive's, on the row's content; the description adds none of its own

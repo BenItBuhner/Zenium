@@ -24,8 +24,6 @@ import {
 export const PROTECTION_TEXT = {
   safeBrowsing: {
     heading: 'Safe Browsing',
-    description:
-      'Sites are checked against open feeds of malware and phishing hosts (URLhaus, Phishing.Database, malware-filter) before they load. The feeds are refreshed while the browser runs.',
     warn: {
       label: 'Warn about dangerous sites',
       description:
@@ -42,8 +40,7 @@ export const PROTECTION_TEXT = {
       description: 'Sites are not checked against the feeds and no warning is shown.'
     },
     feeds: {
-      heading: 'Feeds',
-      description: 'The open lists of malware and phishing hosts the checks run against.'
+      heading: 'Feeds'
     },
     update: 'Update feeds now',
     updateFeed: 'Update this feed now',
@@ -51,20 +48,15 @@ export const PROTECTION_TEXT = {
     apiKey: {
       label: 'Google Safe Browsing API key',
       placeholder: 'AIza…',
-      description:
-        'Optional. With a key, every page you open is also looked up in Google Safe Browsing (v5, hash prefixes only).',
+      description: 'Optional. Adds Google Safe Browsing lookups.',
       invalid: 'A key is letters, digits, dashes and underscores, up to 128 of them'
     }
   },
   httpsOnly: {
-    heading: 'HTTPS-only mode',
-    description:
-      'Pages are asked for over https first, so what you send and receive stays encrypted on the way.'
+    heading: 'HTTPS-only mode'
   },
   plaintextSites: {
     heading: 'Sites allowed over http',
-    description:
-      'Sites you chose to load over plaintext from the warning page. Remove one to be asked again.',
     empty: 'No sites allowed over http yet',
     stored: 'Allowed over http for good',
     session: 'Allowed over http until the browser closes',
@@ -72,8 +64,6 @@ export const PROTECTION_TEXT = {
   },
   secureDns: {
     heading: 'Secure DNS',
-    description:
-      'Encrypt the lookups that turn a site’s name into an address, so the network cannot read or change them.',
     use: 'Use secure DNS',
     resolver: { label: 'Resolver', description: 'Where the encrypted lookups go.' },
     automatic: {
@@ -107,11 +97,8 @@ export const PROTECTION_TEXT = {
   },
   relatedSites: {
     heading: 'Related sites',
-    description:
-      'Sites that may keep using third-party cookies whatever the setting: a sign-in provider, or a company’s other domains. A site covers its subdomains.',
     empty: 'No related sites yet',
     add: 'Add a site',
-    addDescription: 'A sign-in provider, or a company’s other domains',
     siteHint: 'A site such as example.com; its subdomains come with it',
     remove: (site: string) => `Remove ${site}`,
     keeps: 'Keeps third-party cookies whatever the setting',
@@ -120,17 +107,12 @@ export const PROTECTION_TEXT = {
   },
   signals: {
     heading: 'Privacy signals',
-    description:
-      'Preferences sent with every request. Sites decide whether to honour them; the Global Privacy Control signal is binding under some privacy laws.',
     gpc: {
-      label: 'Send a Global Privacy Control signal',
-      description:
-        'Tells sites not to sell or share your data (Sec-GPC: 1 and navigator.globalPrivacyControl).'
+      label: 'Send a Global Privacy Control signal'
     },
     dnt: {
       label: 'Send a Do Not Track request',
-      description:
-        'Asks sites not to track you (DNT: 1 and navigator.doNotTrack). Many sites ignore it.'
+      description: 'Many sites ignore it.'
     }
   }
 } as const
@@ -329,17 +311,16 @@ export function secureDnsText(
   settings: PrivacySettings,
   status: PrivacyStatus['secureDns']
 ): string {
-  if (settings.secureDnsMode === 'off') return 'Lookups go to the system resolver in plaintext.'
-  if (settings.secureDnsMode === 'automatic')
-    return 'The system resolver is used over an encrypted connection when it offers one, plaintext otherwise.'
+  if (settings.secureDnsMode === 'off') return 'Off'
+  if (settings.secureDnsMode === 'automatic') return 'Automatic'
   if (settings.secureDnsProvider === SECURE_DNS_CUSTOM) {
     return isValidDohTemplate(settings.secureDnsCustomUrl)
-      ? `Every lookup goes, encrypted, to ${hostOfTemplate(settings.secureDnsCustomUrl)}.`
-      : 'Enter the resolver’s DNS-over-HTTPS address below; until then lookups fall back to automatic.'
+      ? `Encrypted via ${hostOfTemplate(settings.secureDnsCustomUrl)}`
+      : 'Enter a DNS-over-HTTPS address below.'
   }
   const provider = secureDnsProvider(settings.secureDnsProvider)
   const applied = status.servers.length > 0
-  return `Every lookup goes, encrypted, to ${provider?.name ?? settings.secureDnsProvider}${applied ? '' : ' once the resolver is configured'}.`
+  return `Encrypted via ${provider?.name ?? settings.secureDnsProvider}${applied ? '' : ' (pending)'}`
 }
 
 function hostOfTemplate(template: string): string {

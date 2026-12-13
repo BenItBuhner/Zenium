@@ -210,9 +210,7 @@ export function preferredLanguagesGroups({
       heading: 'Preferred languages',
       // Two sentences (§10.3's density, the #322 Q6 precedent): what the order does for sites,
       // and for translation; the spell check group says what it does with the list.
-      description: pagesFollow
-        ? 'In your order of preference: sites that come in several languages show the first one here they have. Pages are translated into the first language.'
-        : 'Pages are translated into the first language here. Sites that come in several languages follow this device’s languages, not this list.',
+      description: pagesFollow ? undefined : 'Used for translation.',
       rows
     }
   ]

@@ -46,14 +46,11 @@ export function trackingGroups({ state, tab, set }: SectionContext): RowGroup[] 
   const prevention: RowGroup = {
     id: 'tracking-prevention',
     heading: 'Tracking prevention',
-    description:
-      'Zenium blocks ads, trackers and malware hosts before a page can load them, with the open filter lists uBlock Origin uses.',
     rows: [
       {
         kind: 'switch',
         id: 'tracking-enabled',
         label: 'Block ads and trackers',
-        description: 'Off lets every request through and keeps your lists and sites.',
         keywords: ['adblock', 'tracking', 'master switch'],
         checked: status.enabled,
         onChange: (enabled) => run('blocking.setEnabled', { enabled })
@@ -64,8 +61,6 @@ export function trackingGroups({ state, tab, set }: SectionContext): RowGroup[] 
         keywords: ['tracking prevention level', 'strict', 'balanced', 'basic'],
         value: b.level,
         disabled: !status.enabled,
-        sheetDescription:
-          'Strict blocks the most, and some sites, videos or logins may stop working. When one does, add it to the sites without blocking.',
         options: (Object.keys(TRACKING_LEVEL_LABELS) as TrackingLevel[]).map((level) => ({
           value: level,
           label: TRACKING_LEVEL_LABELS[level].label,
@@ -83,9 +78,6 @@ export function trackingGroups({ state, tab, set }: SectionContext): RowGroup[] 
         label: windows
           ? 'Always use Strict in private windows'
           : 'Always use Strict in private tabs',
-        description: windows
-          ? 'Whatever the level above, private windows block at Strict.'
-          : 'Whatever the level above, private tabs block at Strict.',
         keywords: [
           windows ? 'private windows' : 'private tabs',
           'strict',
@@ -114,7 +106,6 @@ export function trackingGroups({ state, tab, set }: SectionContext): RowGroup[] 
         kind: 'switch',
         id: 'tracking-auto-update',
         label: 'Update lists automatically',
-        description: 'About every four days, from their canonical URLs, as uBlock Origin does.',
         disabled: !status.enabled,
         checked: b.autoUpdate,
         onChange: (autoUpdate) => setB({ autoUpdate })
@@ -171,7 +162,6 @@ export function trackingGroups({ state, tab, set }: SectionContext): RowGroup[] 
             button: 'Remove…',
             confirm: {
               title: `Remove ${l.name}?`,
-              description: 'Its filters stop applying. You can add the list again by its URL.',
               action: 'Remove'
             },
             onPress: () => setB({ customLists: b.customLists.filter((c) => c.id !== l.id) })
@@ -211,8 +201,6 @@ export function trackingGroups({ state, tab, set }: SectionContext): RowGroup[] 
   const filters: RowGroup = {
     id: 'tracking-filters',
     heading: 'Your filters',
-    description:
-      'Filters of your own in uBlock Origin syntax. They apply at every level, even Off.',
     rows: [
       {
         kind: 'action',
@@ -247,8 +235,6 @@ export function trackingGroups({ state, tab, set }: SectionContext): RowGroup[] 
   const exceptions: RowGroup = {
     id: 'tracking-exceptions',
     heading: 'Sites without blocking',
-    description:
-      'Nothing is blocked on these sites. Turning blocking off in the site information adds one.',
     rows: [
       ...(opener && origin
         ? [
@@ -300,7 +286,6 @@ export function trackingGroups({ state, tab, set }: SectionContext): RowGroup[] 
         button: 'Add…',
         form: {
           title: 'Add a site',
-          description: 'Nothing is blocked on the site until you block on it again.',
           render: (close) => (
             <AddSiteForm
               onAdd={(site) => run('blocking.setSiteException', { site, excepted: true })}

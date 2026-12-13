@@ -78,7 +78,6 @@ export function ManagerSettings({ state, gate }: { state: UIState; gate: Gate })
       <Section title="Saving">
         <CheckRow
           label={PASSWORDS_COPY.offerToSave.label}
-          description={PASSWORDS_COPY.offerToSave.description}
           checked={s.offerToSave}
           onChange={(v) => set({ passwords: { ...s, offerToSave: v } })}
         />
@@ -87,13 +86,11 @@ export function ManagerSettings({ state, gate }: { state: UIState; gate: Gate })
       <Section title="Security">
         <CheckRow
           label={PASSWORDS_COPY.leakDetection.label}
-          description={PASSWORDS_COPY.leakDetection.description}
           checked={s.leakDetection}
           onChange={(v) => set({ passwords: { ...s, leakDetection: v } })}
         />
         <ChoiceRow
           label={PASSWORDS_COPY.grace.label}
-          description={PASSWORDS_COPY.grace.description}
           value={String(s.reauthGraceSeconds)}
           options={PASSWORD_GRACE_OPTIONS}
           onChange={(v) => set({ passwords: { ...s, reauthGraceSeconds: Number(v) } })}
@@ -149,15 +146,10 @@ export function ManagerSettings({ state, gate }: { state: UIState; gate: Gate })
         {phone ? (
           <ActionRow
             label={PASSWORDS_COPY.importCsv.label}
-            description={PASSWORDS_COPY.importCsv.description}
             onPress={() => void cmd('passwords.import', { conflict })}
           />
         ) : (
-          <SettingRow
-            label={PASSWORDS_COPY.importCsv.label}
-            description={PASSWORDS_COPY.importCsv.description}
-            control
-          >
+          <SettingRow label={PASSWORDS_COPY.importCsv.label} control>
             <Btn onClick={() => void cmd('passwords.import', { conflict })}>
               <Upload /> Choose file
             </Btn>
@@ -173,16 +165,13 @@ export function ManagerSettings({ state, gate }: { state: UIState; gate: Gate })
         {phone ? (
           <ActionRow
             label={PASSWORDS_COPY.exportCsv.label}
-            description={PASSWORDS_COPY.exportCsv.description}
             disabled={status.count === 0}
             onPress={() => setExportArmed(true)}
           />
         ) : (
           <SettingRow
             label={PASSWORDS_COPY.exportCsv.label}
-            description={
-              exportArmed ? PASSWORDS_COPY.exportCsv.armed : PASSWORDS_COPY.exportCsv.description
-            }
+            description={exportArmed ? PASSWORDS_COPY.exportCsv.armed : undefined}
             clamp={false}
             control
           >

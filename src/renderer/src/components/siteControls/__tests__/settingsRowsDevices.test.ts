@@ -94,8 +94,7 @@ describe('Sound (Content)', () => {
     const sound = row(all, 'sites:sound')
     expect(sound).toMatchObject({
       kind: 'item',
-      label: 'Sound',
-      description: 'Sites can play sound'
+      label: 'Sound'
     })
     const value = row(all, 'sites:sound:default')
     if (value.kind !== 'value') throw new Error('not a value row')
@@ -132,7 +131,7 @@ describe('Sound (Content)', () => {
     expect(forget.rows[0]).not.toHaveProperty('confirm')
     // A stored default reads on the row, in the row's own line for the value (services pass 11).
     const blocked = groups({ permissionDefaults: { sound: 'deny' } } as Partial<UIState>)
-    expect(row(blocked, 'sites:sound').description).toBe('Sites cannot play sound')
+    expect(row(blocked, 'sites:sound').description).toBe('Block')
   })
 
   it('is on the phone too, where no device row is (the device APIs are not the phone’s)', () => {
@@ -152,8 +151,7 @@ describe('Background video (Content; MED-08 / EDGE-32)', () => {
     const video = row(all, 'sites:background-video')
     expect(video).toMatchObject({
       kind: 'item',
-      label: 'Background video',
-      description: 'Sites cannot play video in the background'
+      label: 'Background video'
     })
     if (video.kind !== 'item') throw new Error('not an item')
     // The sheet's title block reads the row's own description: one sentence, twice.
@@ -179,7 +177,7 @@ describe('Background video (Content; MED-08 / EDGE-32)', () => {
       'android'
     )
     const video = row(all, 'sites:background-video')
-    expect(video.description).toBe('Sites can keep playing video in the background')
+    expect(video.description).toBe('Allow')
     if (video.kind !== 'item') throw new Error('not an item')
     expect(video.sheet.description).toBe('Sites can keep playing video in the background')
     const value = row(all, 'sites:background-video:default')
@@ -204,10 +202,10 @@ describe('the device kinds (Permissions)', () => {
         return [r.kind, r.label, r.description]
       })
     ).toEqual([
-      ['item', 'USB devices', 'Sites can ask to connect to USB devices'],
-      ['item', 'Serial ports', 'Sites can ask to connect to serial ports'],
-      ['item', 'HID devices', 'Sites can ask to connect to HID devices'],
-      ['item', 'Bluetooth devices', 'Sites can ask to connect to Bluetooth devices']
+      ['item', 'USB devices', 'Ask'],
+      ['item', 'Serial ports', 'Ask'],
+      ['item', 'HID devices', 'Ask'],
+      ['item', 'Bluetooth devices', 'Ask']
     ])
     const value = row(all, 'sites:usb:default')
     if (value.kind !== 'value') throw new Error('not a value row')
@@ -339,8 +337,7 @@ describe('Automatic picture-in-picture (Additional permissions, MW-28)', () => {
     )
     expect(row(groups(), 'sites:auto-picture-in-picture')).toMatchObject({
       kind: 'item',
-      label: 'Automatic picture-in-picture',
-      description: 'A playing video moves to a small window when you leave its tab'
+      label: 'Automatic picture-in-picture'
     })
     const phone = groups({}, 'android')
       .find((g) => g.id === 'sites-additional')!
@@ -350,8 +347,7 @@ describe('Automatic picture-in-picture (Additional permissions, MW-28)', () => {
     )
     expect(row(groups({}, 'android'), 'sites:auto-picture-in-picture')).toMatchObject({
       kind: 'item',
-      label: 'Automatic picture-in-picture',
-      description: 'A playing video moves to a small window when you leave its tab'
+      label: 'Automatic picture-in-picture'
     })
   })
 
@@ -363,15 +359,13 @@ describe('Automatic picture-in-picture (Additional permissions, MW-28)', () => {
       ),
       'sites:auto-picture-in-picture'
     )
-    expect(blocked).toMatchObject({
-      description: 'Sites cannot move a playing video to a small window when you leave its tab'
-    })
+    expect(blocked).toMatchObject({})
     expect(
       row(
         groups({ permissionDefaults: { 'auto-picture-in-picture': 'deny' } } as Partial<UIState>),
         'sites:auto-picture-in-picture'
       ).description
-    ).toBe('Sites cannot move a playing video to a small window when you leave its tab')
+    ).toBe('Block')
     // The site card's own write for a site lists under the row on the phone as on the desktop.
     const withRule = groups(
       {

@@ -419,13 +419,7 @@ describe('the verb’s remainder (W8-11): the site-data viewer, History’s pair
     ).toBe(true)
   })
 
-  it('finds the never list’s line: "What a site stored is deleted when it is added"', () => {
-    expect(
-      find(
-        SITE_DATA_UI,
-        'These sites can never use cookies. What a site stored is deleted when it is added.'
-      )
-    ).toBe(true)
+  it('finds the never list’s line: "No cookies; what it stored is deleted now"', () => {
     expect(find(SITE_DATA_UI, 'No cookies; what it stored is deleted now.')).toBe(true)
   })
 
@@ -471,13 +465,6 @@ describe('the verb’s remainder (W8-11): the site-data viewer, History’s pair
       ).toEqual([])
     }
     expect(find(SHEET, 'Confirm delete cookies')).toBe(true)
-  })
-
-  it('finds the containers’ lines: a container’s removal deletes site data', () => {
-    expect(find(SECTIONS, 'Its cookies and site data are deleted.')).toBe(true)
-    expect(
-      find(SECTIONS, 'Tabs in this container lose their sign-ins; its site data is deleted.')
-    ).toBe(true)
   })
 
   it('leaves no user-facing "Clear data" / "Clear site data" / "Clear history" / "Clearing a site" / "stored is cleared", in any casing, on any surface', () => {

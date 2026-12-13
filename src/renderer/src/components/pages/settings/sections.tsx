@@ -1,6 +1,6 @@
 import { MOTION_SCALE_LABELS, MOTION_SCALE_STEPS, motionScaleStep } from '@shared/motionScale'
 import type { ReactNode } from 'react'
-import { Check, CircleAlert, CreditCard, Fingerprint, MapPin } from 'lucide-react'
+import { Check, CreditCard, Fingerprint, MapPin } from 'lucide-react'
 import type { InternalPageSection } from '@shared/internalPages'
 import type {
   AgentClientsStatus,
@@ -191,7 +191,6 @@ import {
 import {
   AddRouteForm,
   AppIconGrid,
-  CodeBlock,
   CopyRow,
   CssEditor,
   EngineGlyph,
@@ -514,7 +513,6 @@ function lookSection({
           value: s.colorScheme,
           // Pages follow the scheme too (CT-23: the engine's theme source is this setting), so
           // the row says so – the desktop's description, the phone picker's title block.
-          sheetDescription: 'Websites follow this too.',
           options: [
             { value: 'system', label: 'Follow system' },
             { value: 'light', label: 'Light' },
@@ -644,7 +642,6 @@ function lookSection({
                 controlled: homepageControlled,
                 radios: true,
                 value: homepage.mode === 'url' ? 'url' : 'newtab',
-                sheetDescription: 'Where the Home button goes.',
                 options: [
                   { value: 'newtab', label: 'New Tab page' },
                   { value: 'url', label: 'Enter custom web address' }
@@ -680,9 +677,9 @@ function lookSection({
           kind: 'action',
           id: 'customize-toolbar',
           label: 'Customise toolbar',
-          description: 'Choose which controls show beside the address bar.',
           keywords: [
             'toolbar',
+            'address bar',
             'customise toolbar',
             'customize toolbar',
             'pin',
@@ -699,7 +696,6 @@ function lookSection({
           button: 'Customise…',
           form: {
             title: 'Customise toolbar',
-            description: 'Choose the controls beside the address bar and how they show.',
             body: 'list',
             render: (close) => <CustomizeToolbarForm state={state} set={set} close={close} />
           }
@@ -739,11 +735,7 @@ function lookSection({
           // live switch stating what the layout overrides would be a lie the page tells, and a
           // row that left would make the page jump under the layout card.
           // The double-click is a mouse gesture: only a pointer host is told about it.
-          description: railSet
-            ? 'Set by the layout.'
-            : pointer
-              ? 'Show tab titles next to their icons. Double-click the sidebar edge to toggle.'
-              : 'Show tab titles next to their icons.',
+          description: railSet ? 'Set by the layout.' : undefined,
           checked: s.sidebarExpanded && !railSet,
           disabled: railSet,
           onChange: (v) => set({ sidebarExpanded: v })
@@ -770,7 +762,6 @@ function lookSection({
           kind: 'switch',
           id: 'borderless',
           label: 'Remove browser padding',
-          description: 'Hide the rounded frame around web content.',
           checked: s.borderless,
           onChange: (v) => set({ borderless: v })
         },
@@ -812,7 +803,7 @@ function lookSection({
       kind: 'switch',
       id: 'window-material',
       label: 'Use Windows transparency effects',
-      description: 'Let the desktop show through the window frame (Mica). Applies to new windows.',
+      description: 'Applies to new windows.',
       keywords: ['mica', 'acrylic', 'transparent'],
       checked: s.windowMaterial === 'mica',
       onChange: (v) => set({ windowMaterial: v ? 'mica' : 'none' })
@@ -825,7 +816,6 @@ function lookSection({
       choice({
         id: 'page-zoom',
         label: 'Page zoom',
-        description: 'Sites without a zoom of their own open at this size.',
         keywords: ['zoom', 'default zoom', 'text size'],
         value: zoomKey(pc.zoom),
         options: zoomChoices(pc.zoom),
@@ -841,13 +831,12 @@ function lookSection({
             kind: 'action',
             id: `site-zoom:${domain}:forget`,
             label: 'Remove zoom',
-            description: 'The site opens at the page zoom again.',
             button: 'Remove',
             onPress: () => run('pageControls.forgetSite', { kind: 'zoom', domain })
           }
         ])
       ),
-      empty: 'No sites yet. Zooming a page remembers the zoom for its site here.'
+      empty: 'No sites yet'
     })
   }
   // Customise fonts (CT-25) follows Appearance and the zooms: what pages look like, before the
@@ -862,8 +851,6 @@ function lookSection({
         kind: 'slider',
         id: 'motion-scale',
         label: 'Animation speed',
-        description:
-          'From slow to instant, which turns animations off. Your system’s reduce-motion setting is always respected.',
         keywords: ['motion', 'animation', 'transition', 'reduce motion', 'instant', 'speed'],
         value: motionScaleStep(s.motionScale ?? 1),
         min: 0,
@@ -899,8 +886,6 @@ function lookSection({
         label: 'Show bookmarks bar',
         keywords: ['toolbar', 'favourites'],
         value: s.bookmarksBar,
-        sheetDescription:
-          'Always, only on the new tab page, or never. Compact mode hides it with the toolbar.',
         options: [
           { value: 'always', label: 'Always' },
           { value: 'newtab', label: 'Only on new tab page' },
@@ -912,7 +897,6 @@ function lookSection({
         kind: 'action',
         id: 'bookmarks-import',
         label: 'Import bookmarks',
-        description: 'From a Netscape HTML file, which Chrome, Edge and Firefox all export.',
         keywords: ['html', 'chrome', 'firefox', 'edge'],
         button: 'Import…',
         onPress: () => void run('bookmark.import', undefined)
@@ -921,7 +905,6 @@ function lookSection({
         kind: 'action',
         id: 'bookmarks-export',
         label: 'Export bookmarks',
-        description: 'To a Netscape HTML file other browsers can import.',
         keywords: ['html', 'backup'],
         button: 'Export…',
         onPress: () => void run('bookmark.export', undefined)
@@ -951,7 +934,6 @@ function lookSection({
         keywords: ['address bar', 'bottom', 'top'],
         layouts: ['phone'],
         value: s.phoneBarPosition,
-        sheetDescription: 'Hold the address bar to carry it to the other edge.',
         options: [
           { value: 'bottom', label: 'Bottom' },
           { value: 'top', label: 'Top' }
@@ -962,9 +944,7 @@ function lookSection({
         kind: 'switch',
         id: 'hide-toolbar-on-scroll',
         label: 'Hide toolbar when scrolling',
-        description:
-          'On phones, the bar slides away as a page scrolls down and back as it scrolls up.',
-        keywords: ['address bar', 'scroll', 'hide', 'toolbar'],
+        keywords: ['address bar', 'scroll', 'hide', 'toolbar', 'phones'],
         layouts: ['phone'],
         checked: s.hideToolbarOnScroll,
         onChange: (v) => set({ hideToolbarOnScroll: v })
@@ -973,7 +953,6 @@ function lookSection({
         kind: 'action',
         id: 'navigation-bar',
         label: 'Navigation bar',
-        description: 'Choose the controls beside the address bar and their order.',
         keywords: ['customise', 'toolbar items', 'buttons'],
         layouts: ['phone'],
         onPress: openBarEditor
@@ -990,7 +969,6 @@ function lookSection({
           kind: 'switch',
           id: 'pull-to-refresh',
           label: 'Pull to refresh',
-          description: 'Drag down from the top of a page to reload it.',
           checked: s.pullToRefresh,
           onChange: (v) => set({ pullToRefresh: v })
         }
@@ -1008,8 +986,6 @@ function lookSection({
           label: 'Desktop site',
           keywords: ['mobile', 'layout', 'viewport'],
           value: pc.desktopSite,
-          sheetDescription:
-            'Automatic asks sites for their desktop layout on large screens, or when a keyboard and mouse are attached.',
           options: [
             { value: 'auto', label: 'Automatic' },
             { value: 'on', label: 'Always' },
@@ -1025,7 +1001,6 @@ function lookSection({
         label: 'Apply dark theme to sites',
         // One sentence: the 13/20 description clamps at two lines (§9.2), and where the menu's
         // per-site choice goes is the Site exceptions group's description below.
-        description: 'Sites without a dark theme get one while Zenium is dark.',
         keywords: ['dark mode', 'auto dark', 'darken', 'night'],
         checked: pc.darkenSites,
         onChange: (v) => patchControls({ darkenSites: v })
@@ -1038,7 +1013,6 @@ function lookSection({
             kind: 'action',
             id: `desktop-site:${domain}:forget`,
             label: 'Remove exception',
-            description: 'The site follows the Desktop site setting again.',
             button: 'Remove',
             onPress: () => run('pageControls.forgetSite', { kind: 'desktop', domain })
           }
@@ -1050,21 +1024,15 @@ function lookSection({
             kind: 'action',
             id: `darken:${domain}:forget`,
             label: 'Remove exception',
-            description: 'The site follows the dark theme setting again.',
             button: 'Remove',
             onPress: () => run('pageControls.forgetSite', { kind: 'darken', domain })
           }
         ])
       )
     ]
-    const creators = [
-      caps.pageControls && 'Desktop Site',
-      caps.darkenSites && 'Dark Theme for This Site'
-    ].filter((x): x is string => typeof x === 'string')
     groups.push({
       id: 'site-exceptions',
       heading: 'Site exceptions',
-      description: `${creators.join(' and ')} in the menu ${creators.length > 1 ? 'remember' : 'remembers'} a site’s choice here.`,
       rows: exceptions,
       empty: 'No exceptions yet'
     })
@@ -1079,7 +1047,6 @@ function lookSection({
           kind: 'switch',
           id: 'split-edge-zones',
           label: 'Split view drag and drop',
-          description: 'Drag a tab to the edge of the page to open it in a split view.',
           keywords: ['split screen', 'side by side', 'pane', 'drag', 'edge'],
           checked: s.splitEdgeZones,
           onChange: (v) => set({ splitEdgeZones: v })
@@ -1097,7 +1064,6 @@ function lookSection({
         kind: 'switch',
         id: 'glance-enabled',
         label: 'Enable Glance',
-        description: 'Preview links on top of the current tab without leaving it.',
         checked: s.glanceEnabled,
         onChange: (v) => set({ glanceEnabled: v })
       },
@@ -1120,7 +1086,6 @@ function lookSection({
             kind: 'info',
             id: 'glance-trigger',
             label: 'Trigger',
-            description: 'Hold a link and choose Open Link in Glance.',
             keywords: ['long press', 'link menu'],
             disabled: !s.glanceEnabled
           }
@@ -1164,7 +1129,6 @@ function homepageGroup(state: UIState, tab: Tab, set: SectionContext['set']): Ro
       layouts: ['phone'],
       controlled,
       value: homepage.mode,
-      sheetDescription: 'Where the Home button goes.',
       options: [
         { value: 'off', label: 'Off', description: 'No Home button.' },
         { value: 'newtab', label: 'New tab page' },
@@ -1250,7 +1214,7 @@ function compactSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'compact-enabled',
           label: 'Enable compact mode',
-          description: `${chord ? `${chord}. ` : ''}Hidden bars reappear when you hover the window edge.`,
+          description: chord ?? undefined,
           keywords: ['hide', 'sidebar', 'toolbar', 'fullscreen'],
           checked: cm.enabled,
           onChange: (v) => set({ compactMode: { ...cm, enabled: v } })
@@ -1270,8 +1234,7 @@ function compactSection({ state, set }: SectionContext): RowGroup[] {
           // A dependent row (§10.4): live only where the layout draws a top toolbar row of its
           // own – the Only sidebar and Collapsed sidebar layouts keep the navigation in the
           // sidebar, so there is nothing for the switch to hide.
-          description:
-            'Not in the Only sidebar or Collapsed sidebar layouts, which have no top toolbar to hide.',
+          description: 'Needs a layout with a top toolbar.',
           checked: cm.hideToolbar,
           disabled: !hasTopToolbar(s.toolbarLayout),
           onChange: (v) =>
@@ -1320,7 +1283,6 @@ function touchpadSwipeGroup({ state, set }: SectionContext): RowGroup {
         kind: 'switch',
         id: 'touchpad-swipe-navigate',
         label: 'Swipe between pages using a touchpad',
-        description: 'Navigate back and forth by swiping with two fingers on the touchpad.',
         keywords: ['trackpad', 'two fingers', 'back', 'forward', 'history', 'gesture'],
         checked: state.settings.touchpadSwipeToNavigate !== false,
         onChange: (v) => set({ touchpadSwipeToNavigate: v })
@@ -1344,8 +1306,6 @@ function caretBrowsingGroup({ state, set }: SectionContext): RowGroup {
         kind: 'switch',
         id: 'caret-browsing',
         label: 'Caret browsing',
-        description:
-          "Move through a page's text with the arrow keys and select it with Shift. F7 turns it on and off.",
         checked: s.caretBrowsing === true,
         onChange: (v) => set({ caretBrowsing: v })
       },
@@ -1353,7 +1313,6 @@ function caretBrowsingGroup({ state, set }: SectionContext): RowGroup {
         kind: 'switch',
         id: 'caret-browsing-confirm',
         label: 'Ask before turning on caret browsing',
-        description: 'F7 asks "Turn on caret browsing?" first.',
         checked: s.caretBrowsingConfirm !== false,
         onChange: (v) => set({ caretBrowsingConfirm: v })
       }
@@ -1379,7 +1338,6 @@ function pageZoomGroups({ state, set }: SectionContext): RowGroup[] {
           kind: 'custom',
           id: 'default-zoom',
           label: 'Default zoom',
-          description: 'Sites without a zoom of their own open at this size.',
           keywords: ['text size', 'magnify', formatZoom(pc.zoom)],
           render: () => (
             <ZoomBlock
@@ -1401,7 +1359,6 @@ function pageZoomGroups({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'force-zoom',
           label: 'Force enable zoom',
-          description: 'Pinch to zoom on every page, even where a site turns it off.',
           checked: pc.forceZoom,
           onChange: (v) => patch({ forceZoom: v })
         }
@@ -1410,14 +1367,12 @@ function pageZoomGroups({ state, set }: SectionContext): RowGroup[] {
     {
       id: 'site-zooms',
       heading: 'Sites with their own zoom',
-      description: 'Zoom In and Zoom Out in the menu remember a site’s zoom here.',
       rows: sorted(pc.siteZooms).map(([domain, factor]) =>
         item(`zoom:${domain}`, domain, formatZoom(factor), [
           {
             kind: 'action',
             id: `zoom:${domain}:forget`,
             label: 'Remove zoom',
-            description: 'The site opens at the default zoom again.',
             button: 'Remove',
             onPress: () => run('pageControls.forgetSite', { kind: 'zoom', domain })
           }
@@ -1495,7 +1450,7 @@ export function readAloudGroups({
           kind: 'info',
           id: `read-aloud-voice:${lang}`,
           label,
-          description: 'No voice for this language on this device',
+          description: 'No voice for this language',
           keywords: ['voice', 'read aloud']
         })
         continue
@@ -1522,8 +1477,6 @@ export function readAloudGroups({
     {
       id: 'read-aloud',
       heading: 'Read aloud',
-      description:
-        'Listen to This Page reads a page sentence by sentence; the player’s own controls change these too.',
       rows: [
         choice<string>({
           id: 'read-aloud-rate',
@@ -1538,7 +1491,6 @@ export function readAloudGroups({
           label: 'Highlight while reading',
           keywords: ['read aloud', 'listen', 'highlight'],
           value: prefs.highlight,
-          sheetDescription: 'The page marks what is being read: the sentence, the word, or both.',
           options: READ_ALOUD_HIGHLIGHT_OPTIONS,
           onChange: (mode) => run('readAloud.setHighlight', { mode })
         })
@@ -1547,8 +1499,6 @@ export function readAloudGroups({
     {
       id: 'read-aloud-voices',
       heading: 'Voices',
-      description:
-        'One voice per language, from the voices on this device. Listen picks the language’s voice as it reads.',
       rows:
         voices === null
           ? [{ kind: 'info', id: 'read-aloud-voices-loading', label: 'Looking for voices…' }]
@@ -1608,7 +1558,6 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'newtab-enabled',
           label: 'Open the new tab page',
-          description: 'Off, a new tab shows only the address bar.',
           checked: prefs.enabled,
           onChange: (v) => write({ ...prefs, enabled: v })
         },
@@ -1634,7 +1583,6 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'newtab-cards',
           label: 'Cards',
-          description: 'Choose which cards show under the shortcuts',
           keywords: [
             'continue where you left off',
             'recently closed',
@@ -1655,8 +1603,6 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
             { value: 'my-shortcuts', label: 'My shortcuts' },
             { value: 'hidden', label: 'Hide' }
           ],
-          sheetDescription:
-            'Your shortcuts take the first tiles; the most visited sites fill the rest.',
           onChange: (v) => write(setNewTabShortcutsMode(prefs, v))
         }),
         choice<NewTabBackgroundKind>({
@@ -1688,8 +1634,6 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
                 kind: 'switch',
                 id: 'newtab-image-colour',
                 label: "Use the picture's colour",
-                description:
-                  'This Space takes the colour your picture is mostly of, and follows a new one.',
                 keywords: ['theme', 'accent', 'colour', 'color', 'wallpaper'],
                 checked: activeSpace?.theme?.fromImage === true,
                 disabled: !image || !accent,
@@ -1699,7 +1643,6 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
                 kind: 'action',
                 id: 'newtab-change-image',
                 label: 'Change background image',
-                description: 'Pick another file; the current image is replaced.',
                 keywords: ['wallpaper', 'photo'],
                 button: 'Change…',
                 disabled: !image,
@@ -1721,7 +1664,6 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'newtab-reset-background',
           label: 'Reset background to default',
-          description: 'The Space gradient; an image kept on this device is removed.',
           keywords: ['restore', 'theme', 'wallpaper'],
           button: 'Reset',
           disabled: background === DEFAULT_NEW_TAB_SETTINGS.background && !image,
@@ -1731,7 +1673,6 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'newtab-greeting',
           label: 'Show a greeting',
-          description: 'A line above the search box that follows the hour.',
           checked: newTabSections(prefs).greeting,
           onChange: (v) => write(setNewTabSection(prefs, 'greeting', v))
         }
@@ -1740,7 +1681,6 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
     {
       id: 'newtab-shortcuts',
       heading: 'My shortcuts',
-      description: 'The sites on every new tab: the first tiles, ahead of the most visited.',
       rows: shortcuts.map((shortcut, i) => {
         const move = (dir: -1 | 1): void => {
           const ids = shortcuts.map((x) => x.id)
@@ -1801,14 +1741,13 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
             destructive: true,
             confirm: {
               title: `Remove ${shortcut.title || shortcut.url}?`,
-              description: 'The tile leaves the grid; the site itself is not affected.',
               action: 'Remove'
             },
             onPress: () => run('newtab.removeShortcut', { id: shortcut.id })
           }
         ])
       }),
-      empty: 'No shortcuts yet. Add the sites you want on every new tab.'
+      empty: 'No shortcuts yet'
     },
     {
       id: 'newtab-add',
@@ -1845,15 +1784,11 @@ function newTabSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'newtab-reset',
           label: 'Reset new tab page',
-          description:
-            'Layout, shortcuts, background and greeting return to their defaults; removed sites come back.',
           keywords: ['restore', 'defaults'],
           button: 'Reset…',
           destructive: true,
           confirm: {
             title: 'Reset the new tab page?',
-            description:
-              'Your shortcuts and a background image kept on this device are removed; the layout, background and greeting return to their defaults.',
             action: 'Reset'
           },
           onPress: () => run('newtab.reset', undefined)
@@ -1877,7 +1812,6 @@ function tabsSection({ state, set }: SectionContext): RowGroup[] {
         choice<CrashRestoreMode>({
           id: 'crash-restore',
           label: 'Restore pages after a crash',
-          description: 'What happens to the open pages when Zenium did not shut down correctly.',
           value: s.crashRestore,
           options: [
             { value: 'ask', label: 'Ask first' },
@@ -1890,7 +1824,6 @@ function tabsSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'warn-close-window',
           label: 'Confirm before closing multiple tabs',
-          description: 'Also asks before quitting with more than one tab open.',
           checked: s.warnOnCloseWindow,
           onChange: (v) => set({ warnOnCloseWindow: v })
         }
@@ -1957,8 +1890,6 @@ function tabsSection({ state, set }: SectionContext): RowGroup[] {
           id: 'window-sync',
           label: 'Tabs across windows',
           value: s.windowSync,
-          sheetDescription:
-            'Zenium mirrors your Spaces and tabs in every window. Choose pinned only to keep unpinned tabs per window.',
           options: [
             { value: 'all', label: 'Sync all tabs' },
             { value: 'pinned', label: 'Sync only pinned tabs in Spaces' },
@@ -1970,8 +1901,6 @@ function tabsSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'blank-window',
           label: 'Open a blank window',
-          description:
-            'Ctrl+Shift+N opens a window without Spaces, pinned tabs or Essentials. Its tabs are temporary.',
           button: 'Open',
           onPress: () => run('window.newUnsynced', undefined)
         }
@@ -2020,7 +1949,6 @@ function tabsSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'container-essentials',
           label: 'Container-specific Essentials',
-          description: 'Each container gets its own set of Essentials.',
           checked: s.containerSpecificEssentials,
           onChange: (v) => set({ containerSpecificEssentials: v })
         },
@@ -2123,8 +2051,6 @@ function sleepingTabsGroups(s: Settings, set: (patch: Partial<Settings>) => void
       id: 'sleeping-tabs',
       heading: 'Sleeping tabs',
       layouts: ['phone'],
-      description:
-        'Tabs you have not looked at for a while go to sleep to save memory and battery. A sleeping tab fades in the tab overview and wakes when you open it.',
       rows: [
         {
           kind: 'switch',
@@ -2152,8 +2078,6 @@ function sleepingTabsGroups(s: Settings, set: (patch: Partial<Settings>) => void
       id: 'never-sleep',
       heading: 'Never put these sites to sleep',
       layouts: ['phone'],
-      description:
-        'Pages on these sites stay awake in the background – a chat, a player, a document you come back to.',
       rows: sites.map((domain) =>
         item(
           `never-sleep:${domain}`,
@@ -2164,7 +2088,6 @@ function sleepingTabsGroups(s: Settings, set: (patch: Partial<Settings>) => void
               kind: 'action',
               id: `never-sleep:${domain}:remove`,
               label: 'Remove',
-              description: 'Pages on the site go to sleep like any other.',
               onPress: () =>
                 set({
                   unloadExcludedDomains: s.unloadExcludedDomains.filter((d) => d !== domain)
@@ -2224,20 +2147,17 @@ export const MEMORY_SAVER_TIERS: ReadonlyArray<{
   {
     minutes: 360,
     label: 'Moderate',
-    description:
-      'Get moderate memory savings. Your tabs become inactive after a longer period of time – 6 hours.'
+    description: 'Tabs sleep after 6 hours.'
   },
   {
     minutes: 240,
     label: 'Balanced (recommended)',
-    description:
-      'Get balanced memory savings. Your tabs become inactive after an optimal period of time – 4 hours.'
+    description: 'Tabs sleep after 4 hours.'
   },
   {
     minutes: 120,
     label: 'Maximum',
-    description:
-      'Get maximum memory savings. Your tabs become inactive after a shorter period of time – 2 hours.'
+    description: 'Tabs sleep after 2 hours.'
   }
 ]
 
@@ -2249,8 +2169,7 @@ export const MEMORY_SAVER_AUTOMATIC_OPTION: RowOption = {
   value: MEMORY_SAVER_AUTOMATIC,
   label: 'Automatic (recommended)',
   // One line, as the tiers' (the radio's descriptions do not wrap): ≤ ~110 characters.
-  description:
-    'Tabs stay awake while memory is free. When it runs low, the tabs you use least sleep first.'
+  description: 'Tabs sleep only when memory runs low.'
 }
 
 /**
@@ -2270,8 +2189,7 @@ export function memorySaverTierOptions(minutes: number): RowOption[] {
   if (MEMORY_SAVER_TIERS.some((tier) => tier.minutes === minutes)) return tiers
   const custom: RowOption = {
     value: String(minutes),
-    label: `Custom – ${sleepTimeoutLabel(minutes)}`,
-    description: 'The timer set before these options; kept until you pick one of them.'
+    label: `Custom – ${sleepTimeoutLabel(minutes)}`
   }
   const at = MEMORY_SAVER_TIERS.findIndex((tier) => tier.minutes < minutes)
   return at === -1 ? [...tiers, custom] : [...tiers.slice(0, at), custom, ...tiers.slice(at)]
@@ -2400,8 +2318,6 @@ function performanceSection({ state, tab, set }: SectionContext): RowGroup[] {
         // Chrome's shape ("conserves battery power by limiting background activity and visual
         // effects") with what Zenium limits, in the user's words – what a background tab feels,
         // not the governor's budgets that do it (pr-584 N3).
-        description:
-          'Zenium conserves battery power by limiting background activity – background tabs are slowed and unloaded sooner while it is on.',
         keywords: energyKeywords,
         checked: !saverOff,
         onChange: (v) => set({ energySaver: v ? saverDefault : 'off' })
@@ -2456,8 +2372,6 @@ function performanceSection({ state, tab, set }: SectionContext): RowGroup[] {
           // DESCRIPTION`) run 214 characters and the row's description holds two lines of 13
           // (§10.4) – about 190 at the 664 column, where Chrome's clamped mid-sentence (pr-584
           // N1); the same three facts in two sentences, with room to spare at narrower columns.
-          description:
-            'Zenium frees up memory from inactive tabs so active tabs and other apps have more resources. Inactive tabs become active again when you go back to them.',
           keywords: memoryKeywords,
           checked: s.unloadEnabled,
           onChange: (v) => set({ unloadEnabled: v })
@@ -2498,7 +2412,6 @@ function performanceSection({ state, tab, set }: SectionContext): RowGroup[] {
     {
       id: 'keep-active',
       heading: 'Always keep these sites active',
-      description: 'Sites you add will always stay active and memory won’t be freed up from them.',
       // Each site an item row whose one action is Remove: the mouse's trailing 32 button, a plain
       // secondary running at once with no dialog (§10.5) – a preference removed is plain ink
       // (§10.4), the danger ink being for what destroys the user's data (§10.5), and the site is
@@ -2520,7 +2433,6 @@ function performanceSection({ state, tab, set }: SectionContext): RowGroup[] {
               kind: 'action',
               id: `keep-active:${domain}:remove`,
               label: 'Remove',
-              description: 'Pages on the site are unloaded like any other.',
               button: 'Remove',
               onPress: remove
             }
@@ -2544,7 +2456,6 @@ function performanceSection({ state, tab, set }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'keep-active-add',
           label: 'Add a site',
-          description: 'Every page of the site stays loaded.',
           keywords: siteKeywords,
           disabled: off,
           button: 'Add…',
@@ -2599,8 +2510,6 @@ function performanceSection({ state, tab, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'hover-card-memory',
           label: 'Show tab memory usage',
-          description:
-            'The card that appears when you rest the pointer on a tab says how much memory its page is using.',
           keywords: ['hover card', 'tab hover', 'preview card', 'memory usage', 'memory'],
           checked: s.hoverCardMemoryUsage,
           onChange: (v) => set({ hoverCardMemoryUsage: v })
@@ -2785,8 +2694,6 @@ function downloadsSection({ state, set, downloadDirectory }: SectionContext): Ro
           kind: 'switch',
           id: 'download-open-on-complete',
           label: 'Show the downloads when a download finishes',
-          description:
-            'The bubble opens by itself once the last download in progress is done and leaves again after five seconds.',
           checked: d.openPanelOnComplete,
           onChange: (v) => patch({ openPanelOnComplete: v })
         },
@@ -2794,7 +2701,6 @@ function downloadsSection({ state, set, downloadDirectory }: SectionContext): Ro
           kind: 'switch',
           id: 'download-open-on-start',
           label: 'Show the downloads when a download starts',
-          description: 'Off, the toolbar button animates instead.',
           checked: d.openPanelOnStart,
           onChange: (v) => patch({ openPanelOnStart: v })
         },
@@ -2802,7 +2708,6 @@ function downloadsSection({ state, set, downloadDirectory }: SectionContext): Ro
           kind: 'switch',
           id: 'download-always-show-button',
           label: 'Always show the downloads button',
-          description: 'Keep the button in the toolbar when nothing is downloading.',
           checked: d.alwaysShowButton,
           onChange: (v) => patch({ alwaysShowButton: v })
         }
@@ -2817,7 +2722,6 @@ function downloadsSection({ state, set, downloadDirectory }: SectionContext): Ro
         kind: 'switch',
         id: 'download-notify',
         label: 'Notify when a download finishes',
-        description: 'A system notification once the file is saved; opening it shows the file.',
         checked: d.notifyOnComplete,
         onChange: (v) => patch({ notifyOnComplete: v })
       }
@@ -2892,8 +2796,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
     {
       id: 'usage',
       heading: 'Live usage',
-      description:
-        'The resource governor keeps every Chromium process of this browser under the budgets you set. Hidden pages are purged, CPU-throttled, frozen and finally unloaded – cheapest first – and background loads queue up instead of all starting at once.',
       rows: [
         {
           kind: 'custom',
@@ -2935,7 +2837,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           kind: 'action',
           id: 'resources-trim',
           label: 'Free up memory now',
-          description: 'Purges and unloads what the governor can spare.',
           keywords: ['trim', 'purge', 'memory'],
           button: 'Free up',
           onPress: () => run('resources.trim', undefined)
@@ -2969,7 +2870,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
               kind: 'action',
               id: `page:${u.tabId}:unload`,
               label: 'Unload',
-              description: 'The tab stays; the page reloads when you return to it.',
               button: 'Unload',
               onPress: () => run('tab.unload', { tabId: u.tabId })
             }
@@ -2986,7 +2886,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           kind: 'switch',
           id: 'governor-enabled',
           label: 'Keep the browser within budgets',
-          description: 'Turning this off also drops the startup switches below after a relaunch.',
           checked: r.enabled,
           onChange: (v) => setR({ enabled: v })
         },
@@ -2994,8 +2893,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           id: 'governor-mode',
           label: 'Sleeping tabs',
           value: r.mode,
-          sheetDescription:
-            'Automatic keeps tabs awake while the computer has memory to spare and puts the ones you are least likely to come back to to sleep as it runs short, learning on this device how you use your tabs. Custom uses the fixed budget, timer and cap below.',
           keywords: ['auto', 'automatic', 'memory', 'sleep', 'hibernate'],
           options: [
             { value: 'auto', label: 'Automatic' },
@@ -3007,8 +2904,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           id: 'governor-enforcement',
           label: 'Enforcement',
           value: r.enforcement,
-          sheetDescription:
-            'Balanced only touches hidden pages. Strict may also purge and throttle visible panes. Extreme may throttle and, as a last resort, reload the page you are looking at.',
           options: [
             { value: 'balanced', label: 'Balanced – hidden pages only' },
             { value: 'strict', label: 'Strict – visible panes too' },
@@ -3054,8 +2949,7 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           kind: 'slider',
           id: 'cpu-percent',
           label: 'CPU budget',
-          description:
-            'Share of the whole machine. Pages are also told they have proportionally fewer cores. 100% = no limit.',
+          description: '100% means no limit.',
           keywords: ['hardwareConcurrency', 'cores'],
           value: r.cpuPercent,
           min: 5,
@@ -3067,7 +2961,7 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
         numberRow({
           id: 'gpu-memory-mb',
           label: 'GPU memory budget',
-          description: '0 = no limit. Also caps Chromium’s GPU tile memory after a relaunch.',
+          description: '0 means no limit.',
           value: r.gpuMemoryMb,
           min: 0,
           max: 65_536,
@@ -3087,8 +2981,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           kind: 'action',
           id: 'resources-performance',
           label: 'Memory Saver and Energy Saver',
-          description:
-            'Unloading inactive tabs, the sites always kept active and how far Energy Saver shrinks these budgets are set under Performance.',
           keywords: ['unload', 'sleeping tabs', 'memory saver', 'battery', 'energy saver'],
           leaves: 'chevron',
           onPress: () => navigate('performance')
@@ -3106,8 +2998,7 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
         numberRow({
           id: 'idle-freeze',
           label: 'Freeze everything when idle for',
-          description:
-            'No input anywhere on the system. 0 = off. Extreme enforcement freezes visible pages as well.',
+          description: '0 means off.',
           value: r.idleFreezeMinutes,
           min: 0,
           max: 1440,
@@ -3126,8 +3017,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
         numberRow({
           id: 'max-loads',
           label: 'Background loads at once',
-          description:
-            'Further background tabs wait in a queue instead of starting more renderers.',
           value: r.maxConcurrentLoads,
           min: 1,
           max: 16,
@@ -3165,7 +3054,7 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
     {
       id: 'process',
       heading: 'Process profile',
-      description: 'These switches take effect when the browser starts.',
+      description: 'Applies after a restart.',
       rows: [
         ...(snap.restartRequired
           ? [
@@ -3173,7 +3062,7 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
                 kind: 'action',
                 id: 'resources-relaunch',
                 label: 'Relaunch to apply',
-                description: 'The process profile changed since the browser started.',
+                description: 'Restart to apply.',
                 button: 'Relaunch',
                 onPress: () => run('resources.relaunch', undefined)
               } satisfies SettingsRow
@@ -3183,8 +3072,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           id: 'gpu-mode',
           label: 'GPU',
           value: r.gpuMode,
-          sheetDescription:
-            'Low keeps compositing on the GPU but rasterises, decodes video and draws canvases on the CPU. Off disables hardware acceleration.',
           keywords: ['hardware acceleration'],
           options: [
             { value: 'auto', label: 'Automatic' },
@@ -3198,15 +3085,14 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           id: 'max-concurrency',
           label: 'Max concurrency',
           description:
-            'Keep many heavy pages live at once on less memory: sites share processes (relaxed site isolation, at most 6 page processes). About a fifth less memory with dozens of pages open (fewer processes), but weaker protection between sites. Applies at the next launch.',
+            'Less memory with many tabs, weaker isolation between sites. Applies after a restart.',
           checked: isMaxConcurrency(r.process),
           onChange: (v) => setP(maxConcurrencyPatch(v))
         },
         numberRow({
           id: 'renderer-limit',
           label: 'Renderer process limit',
-          description:
-            'Chromium reuses processes across sites once the limit is reached. 0 = Chromium’s default.',
+          description: '0 uses the default.',
           value: r.process.rendererProcessLimit,
           min: 0,
           max: 64,
@@ -3216,8 +3102,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           id: 'site-isolation',
           label: 'Site isolation',
           value: r.process.siteIsolation,
-          sheetDescription:
-            'Relaxed lets a page’s frames from other sites share its process, as Chrome on Android does: fewer processes and less memory, but weaker protection between sites.',
           keywords: ['spectre', 'process per site', 'memory'],
           options: [
             { value: 'full', label: 'Full – every site in its own process' },
@@ -3228,8 +3112,7 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
         numberRow({
           id: 'renderer-heap',
           label: 'JavaScript heap cap per page',
-          description:
-            'A page that grows past its V8 heap cap is unloaded instead of bloating. 0 = default; at least 512 MB, because the cap also binds the browser’s own process.',
+          description: '0 uses the default. At least 512 MB.',
           value: r.process.rendererHeapMb,
           min: 0,
           max: 16384,
@@ -3240,8 +3123,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           kind: 'switch',
           id: 'low-end-device',
           label: 'Low-end device mode',
-          description:
-            'Chromium sizes every cache and tile budget as if this were a low-memory device.',
           checked: r.process.lowEndDeviceMode,
           onChange: (v) => setP({ lowEndDeviceMode: v })
         },
@@ -3249,8 +3130,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           kind: 'switch',
           id: 'no-spare-renderer',
           label: 'No spare renderer process',
-          description:
-            'Chromium otherwise keeps a warm, empty renderer waiting for the next navigation.',
           checked: r.process.disableSpareRenderer,
           onChange: (v) => setP({ disableSpareRenderer: v })
         },
@@ -3258,14 +3137,13 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           kind: 'switch',
           id: 'no-bfcache',
           label: 'Drop the back/forward cache',
-          description: 'Chromium otherwise keeps up to six previous documents alive per tab.',
           checked: r.process.disableBackForwardCache,
           onChange: (v) => setP({ disableBackForwardCache: v })
         },
         numberRow({
           id: 'raster-threads',
           label: 'Raster threads per page',
-          description: '0 = Chromium’s default.',
+          description: '0 uses the default.',
           value: r.process.rasterThreads,
           min: 0,
           max: 8,
@@ -3275,7 +3153,6 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
           kind: 'switch',
           id: 'v8-size',
           label: 'V8: favour memory over speed',
-          description: 'Smaller heaps, slightly slower script.',
           checked: r.process.v8OptimizeForSize,
           onChange: (v) => setP({ v8OptimizeForSize: v })
         }
@@ -3290,7 +3167,7 @@ function resourcesSection({ state, set, navigate }: SectionContext): RowGroup[] 
         label: `${GOVERNOR_ACTION_LABELS[a.kind]} ${a.title || 'a tab'}`,
         description: `${ago(a.at)} – ${a.reason}`
       })),
-      empty: 'Nothing yet – the governor has not had to act'
+      empty: 'Nothing yet'
     }
   ]
   return groups
@@ -3507,8 +3384,6 @@ function searchSection({ state, set }: SectionContext): RowGroup[] {
                 kind: 'action',
                 id: 'search-choice-again',
                 label: 'Choose your search engine again',
-                description:
-                  'Shows the search engines again, in a random order, to set the default.',
                 keywords: ['choice', 'default', 'eea', 'dma'],
                 button: 'Choose…',
                 onPress: () => run('searchChoice.askAgain', undefined)
@@ -3519,7 +3394,6 @@ function searchSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'search-suggestions',
           label: 'Show search suggestions',
-          description: 'Sends what you type to the search engine as you type.',
           controlled: suggestControl,
           checked: heldSwitch(suggestControl, s.searchSuggestions),
           onChange: (v) => set({ searchSuggestions: v })
@@ -3530,7 +3404,6 @@ function searchSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'history-suggestions',
           label: 'Show history suggestions',
-          description: 'Pages you visited, and completing an address you typed before.',
           checked: s.historySuggestions !== false,
           onChange: (v) => set({ historySuggestions: v })
         },
@@ -3538,7 +3411,6 @@ function searchSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'bookmark-suggestions',
           label: 'Show bookmark suggestions',
-          description: 'Bookmarks whose title or address matches what you type.',
           checked: s.bookmarkSuggestions !== false,
           onChange: (v) => set({ bookmarkSuggestions: v })
         },
@@ -3548,7 +3420,6 @@ function searchSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'full-urls',
           label: 'Always show full URLs',
-          description: 'Keep the scheme and www. in the address bar instead of hiding them.',
           keywords: ['scheme', 'https', 'www', 'address bar'],
           layouts: ['desktop', 'tablet'],
           checked: Boolean(s.showFullUrls),
@@ -3565,10 +3436,8 @@ function searchSection({ state, set }: SectionContext): RowGroup[] {
     {
       id: 'search-engines',
       heading: 'Added search engines',
-      description:
-        'Engines you added, and engines from sites you visited that offer one. Sites in private tabs are never listed.',
       rows: own.filter(isActive).map((e) => searchEngineItem(e, state, set, glyph(e))),
-      empty: 'No search engines added yet'
+      empty: 'No search engines yet'
     },
     // The engines taken out of the omnibox (settings-43; Chrome's Inactive shortcuts): kept
     // with their shortcut, answering to nothing until activated. No empty state (§9.17): the
@@ -3580,7 +3449,6 @@ function searchSection({ state, set }: SectionContext): RowGroup[] {
           {
             id: 'inactive-search-engines',
             heading: 'Inactive',
-            description: 'Engines kept but not offered in the address bar until you activate them.',
             rows: inactiveOwn.map((e) => searchEngineItem(e, state, set, glyph(e)))
           } satisfies RowGroup
         ]
@@ -3597,7 +3465,7 @@ function searchSection({ state, set }: SectionContext): RowGroup[] {
           button: 'Add…',
           form: {
             title: 'Add search engine',
-            description: 'Put %s in the URL where the search terms go.',
+            description: 'Use %s where the search terms go.',
             // The form's shortcut goes to the command as the engine's `keyword` (W5-4): a typed
             // word – checked against every engine of the profile (`engines`, no `engineId`) as
             // the Edit form's is, and refused by the core with the same line – is the engine's;
@@ -3659,11 +3527,10 @@ function searchEngineItem(
       kind: 'action',
       id: `search-engine:${e.id}:edit`,
       label: 'Edit',
-      description: 'The name, the shortcut and the URL the terms go into.',
       button: 'Edit…',
       form: {
         title: 'Edit search engine',
-        description: 'Put %s in the URL where the search terms go.',
+        description: 'Use %s where the search terms go.',
         // The Add form (`SearchEngineForm`, the chassis's one Add / Edit form) pre-filled from
         // the engine, Save as its verb; the shortcut is checked by the shared keyword rule
         // against the profile's other engines (`engineId` excepts the engine's own word) and
@@ -3758,7 +3625,6 @@ function autofillSection({ state, set, autofill }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'autofill-offer-to-save',
           label: 'Offer to save passwords',
-          description: 'Ask to save or update a login after you sign in on a site.',
           keywords: ['save passwords', 'login', 'update'],
           controlled: offerControl,
           checked: heldSwitch(offerControl, s.offerToSave),
@@ -3768,8 +3634,6 @@ function autofillSection({ state, set, autofill }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'autofill-auto-sign-in',
           label: 'Sign in automatically',
-          description:
-            'Fill the one saved login of a site as soon as its form is focused, without the picker.',
           keywords: ['auto sign-in', 'fill'],
           checked: s.autoSignIn,
           onChange: (v) => set({ passwords: { ...s, autoSignIn: v } })
@@ -3796,8 +3660,6 @@ function autofillSection({ state, set, autofill }: SectionContext): RowGroup[] {
           keywords: ['clipboard', 'card number', 'copy'],
           value: String(s.clipboardClearSeconds),
           options: CLIPBOARD_CLEAR_OPTIONS,
-          sheetDescription:
-            'Remove a copied password or card number from the clipboard again after this long.',
           onChange: (v) => set({ passwords: { ...s, clipboardClearSeconds: Number(v) } })
         })
       ]
@@ -3892,8 +3754,6 @@ function addressGroups(
           kind: 'switch',
           id: 'autofill-save-addresses',
           label: 'Save and fill addresses',
-          description:
-            'Offer to save addresses typed into forms, and fill them back into checkouts and sign-ups.',
           controlled: control,
           checked: heldSwitch(control, a.addresses),
           onChange: (v) => set({ autofill: { ...a, addresses: v } })
@@ -3920,7 +3780,6 @@ function addressGroups(
             destructive: true,
             confirm: {
               title: `Delete ${addressTitle(address)}?`,
-              description: 'Zenium stops filling it into forms.',
               action: 'Delete'
             },
             onPress: () => run('autofill.removeAddress', { id: address.id })
@@ -3956,14 +3815,12 @@ function cardGroups(
     'autofill-cards',
     {
       heading: 'Payment methods',
-      description: 'Card numbers stay in the vault; security codes are never saved.',
+      description: 'Security codes are never saved.',
       rows: [
         {
           kind: 'switch',
           id: 'autofill-save-cards',
           label: 'Save and fill payment methods',
-          description:
-            'Offer to save cards typed into checkouts, and fill them back after you verify it is you.',
           keywords: ['credit card', 'debit card'],
           controlled: control,
           checked: heldSwitch(control, a.cards),
@@ -3981,7 +3838,6 @@ function cardGroups(
             kind: 'action',
             id: `autofill-card:${card.id}:copy`,
             label: 'Copy card number',
-            description: 'Unlocks with your passphrase where the vault asks for it.',
             busy: copying === card.id,
             onPress: () => copyCard(card)
           },
@@ -3999,7 +3855,6 @@ function cardGroups(
             destructive: true,
             confirm: {
               title: `Delete ${cardTitle(card)}?`,
-              description: 'Zenium stops filling it into checkouts.',
               action: 'Delete'
             },
             onPress: () => run('autofill.removeCard', { id: card.id })
@@ -4039,12 +3894,9 @@ function passkeysGroup({ passkeys }: AutofillSettingsData): RowGroup {
               kind: 'action',
               id: `autofill-passkey:${passkey.id}:forget`,
               label: "Forget this passkey's record",
-              description: 'The passkey itself stays with the authenticator that holds it.',
               destructive: true,
               confirm: {
                 title: `Forget the passkey for ${passkey.rpName || passkey.rpId}?`,
-                description:
-                  'Only the record goes; the key itself stays with the authenticator that holds it.',
                 action: 'Forget'
               },
               onPress: () => run('autofill.removePasskey', { id: passkey.id })
@@ -4094,7 +3946,7 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
   const languageRows = (
     prefix: string,
     codes: readonly string[],
-    remove: (code: string) => { description: string; onPress: () => void }
+    remove: (code: string) => { description?: string; onPress: () => void }
   ): SettingsRow[] =>
     codes.map((code) => {
       const { description, onPress } = remove(code)
@@ -4143,7 +3995,6 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
           kind: 'action',
           id: `languages-model:${pairKey(m)}:remove`,
           label: 'Remove model',
-          description: 'It is downloaded again the next time these languages are translated.',
           destructive: true,
           button: 'Remove…',
           confirm: {
@@ -4176,8 +4027,7 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
     {
       id: 'translation',
       heading: 'Translation',
-      description:
-        'Pages in other languages are translated on this device, with models Zenium downloads the first time a language pair is used. Pages in your preferred languages are shown as they are. Nothing leaves the device.',
+      description: 'Translation runs on this device. Nothing is sent anywhere.',
       rows: [
         {
           kind: 'switch',
@@ -4192,9 +4042,7 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
     {
       id: 'always',
       heading: 'Always translate',
-      description: 'Pages in these languages are translated as soon as they load, without asking.',
       rows: languageRows('languages-always', prefs.alwaysTranslate, (code) => ({
-        description: 'Zenium asks before translating pages in this language again.',
         onPress: () => rule(code, 'ask')
       })),
       empty: 'No languages yet'
@@ -4203,9 +4051,7 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
     {
       id: 'never',
       heading: 'Never translate',
-      description: 'Zenium never offers to translate pages in these languages.',
       rows: languageRows('languages-never', prefs.neverTranslate, (code) => ({
-        description: 'Zenium offers to translate pages in this language again.',
         onPress: () => rule(code, 'ask')
       })),
       empty: 'No languages yet'
@@ -4214,8 +4060,6 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
     {
       id: 'sites',
       heading: 'Sites never translated',
-      description:
-        'Zenium does not offer to translate these sites. Add one from the translation bar’s options while you are on the site.',
       rows: prefs.neverTranslateSites.map((site) => {
         const forget = (): void =>
           set({ neverTranslateSites: prefs.neverTranslateSites.filter((s) => s !== site) })
@@ -4228,7 +4072,6 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
               kind: 'action',
               id: `languages-site:${site}:forget`,
               label: 'Remove',
-              description: 'Zenium offers to translate this site again.',
               button: 'Remove',
               onPress: forget
             }
@@ -4241,9 +4084,8 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
     {
       id: 'models',
       heading: 'Translation models',
-      description: `Downloaded the first time a language pair is translated and kept on this device. Mozilla’s Firefox Translations models (${t.modelLicense}); list from ${t.registryDate}.`,
       rows: modelRows,
-      empty: 'No models on this device yet'
+      empty: 'No models downloaded'
     },
     {
       id: 'models-add',
@@ -4253,7 +4095,6 @@ function languagesSection({ state, dictionary, set: setSettings }: SectionContex
           kind: 'action',
           id: 'languages-model-download',
           label: 'Download a model',
-          description: 'Fetch a language pair ahead of time, for pages read offline.',
           keywords: ['offline', 'language pair'],
           button: 'Download…',
           form: {
@@ -4298,14 +4139,12 @@ function spellcheckGroups(state: UIState, dictionary: DictionaryWords): RowGroup
       {
         id: 'spellcheck',
         heading: 'Spell check',
-        description:
-          'Text fields are checked by the spell checker of the keyboard in use. Its languages, and whether it marks or corrects words as you type, are chosen with the keyboard in the system settings.',
+        description: 'Spell checking follows your keyboard’s settings.',
         rows: [
           {
             kind: 'action',
             id: 'spellcheck-keyboard',
             label: 'Keyboard settings',
-            description: 'Open the system’s keyboard and spell checker settings.',
             keywords,
             leaves: 'external',
             onPress: () => run('spellcheck.openKeyboardSettings', undefined)
@@ -4321,8 +4160,6 @@ function spellcheckGroups(state: UIState, dictionary: DictionaryWords): RowGroup
     {
       id: 'spellcheck',
       heading: 'Spell check',
-      description:
-        'Misspelt words in text fields are underlined as you type; their menu offers corrections and Add to Dictionary.',
       rows: [
         {
           kind: 'switch',
@@ -4344,8 +4181,6 @@ function spellcheckGroups(state: UIState, dictionary: DictionaryWords): RowGroup
           kind: 'info',
           id: 'spellcheck-system-languages',
           label: 'Languages follow the system',
-          description:
-            'The system’s spell checker checks in the languages chosen for it in the system settings; a text field’s menu switches between them.',
           keywords
         }
       ]
@@ -4355,7 +4190,7 @@ function spellcheckGroups(state: UIState, dictionary: DictionaryWords): RowGroup
   groups.push({
     id: 'spellcheck-languages',
     heading: 'Languages',
-    description: `Text fields are checked in up to ${SPELLCHECK_LANGUAGES_MAX} languages at a time. A dictionary is downloaded the first time a language is checked in and kept on this device.`,
+    description: `Up to ${SPELLCHECK_LANGUAGES_MAX} languages.`,
     rows: checked.map((language) =>
       item(
         `spellcheck-language:${language.code}`,
@@ -4366,7 +4201,6 @@ function spellcheckGroups(state: UIState, dictionary: DictionaryWords): RowGroup
             kind: 'action',
             id: `spellcheck-language:${language.code}:remove`,
             label: 'Remove',
-            description: 'Text fields are no longer checked in this language.',
             button: 'Remove',
             onPress: () => run('spellcheck.setLanguage', { code: language.code, on: false })
           }
@@ -4407,7 +4241,6 @@ function spellcheckGroups(state: UIState, dictionary: DictionaryWords): RowGroup
             // One copy for the page's three Add rows (the #350 review's nit 3): the group says
             // what the list is for, the sheet's description what the pick does.
             title: 'Add language',
-            description: 'Text you type is checked in this language too.',
             render: (close) => (
               <PickList
                 label="Add language"
@@ -4442,8 +4275,6 @@ function customDictionaryGroups(
     {
       id: 'spellcheck-dictionary',
       heading: 'Custom dictionary',
-      description:
-        'Words the checker never marks. Add to Dictionary in a text field’s menu puts a word here too.',
       layouts,
       rows: (words ?? []).map((word) =>
         item(
@@ -4455,7 +4286,6 @@ function customDictionaryGroups(
               kind: 'action',
               id: `spellcheck-word:${word}:remove`,
               label: 'Remove',
-              description: 'The checker marks this word again.',
               button: 'Remove',
               onPress: () => dictionary.remove(word)
             }
@@ -4474,7 +4304,6 @@ function customDictionaryGroups(
           kind: 'action',
           id: 'spellcheck-add-word',
           label: 'Add a new word',
-          description: 'One word the checker never marks.',
           keywords: ['custom dictionary', 'customize spell check', ...keywords],
           disabled: off,
           button: 'Add…',
@@ -4509,8 +4338,6 @@ function spaceRoutingSection({ state, set }: SectionContext): RowGroup[] {
     {
       id: 'routes',
       heading: 'Routes',
-      description:
-        'Space Routing opens links from the listed domains in a specific Space, wherever you click them.',
       rows: sorted(routing).map(([domain, spaceId]) => {
         const space = state.spaces.find((sp) => sp.id === spaceId)
         return item(
@@ -4543,7 +4370,6 @@ function spaceRoutingSection({ state, set }: SectionContext): RowGroup[] {
           disabled: state.spaces.length === 0,
           form: {
             title: 'Add route',
-            description: 'Links to the domain open in the Space you pick.',
             render: (close) => (
               <AddRouteForm
                 spaces={state.spaces}
@@ -4570,8 +4396,7 @@ function containersSection({ state }: SectionContext): RowGroup[] {
     {
       id: 'containers',
       heading: 'Containers',
-      description:
-        'Containers keep cookies and site data separate, so you can stay signed in to several accounts on the same site. Assign a container to a Space to isolate it.',
+      description: 'Keep sign-ins and cookies separate.',
       rows: containers.map((c, i) => {
         const editable = c.id !== DEFAULT_CONTAINER_ID
         const rows: SettingsRow[] = editable
@@ -4618,13 +4443,10 @@ function containersSection({ state }: SectionContext): RowGroup[] {
                 label: 'Delete container',
                 // A container's removal deletes site data: the Delete family's verb (W8-11, the
                 // design lead's ruling).
-                description: 'Its cookies and site data are deleted.',
                 button: 'Delete…',
                 destructive: true,
                 confirm: {
                   title: `Delete ${c.name}?`,
-                  description:
-                    'Tabs in this container lose their sign-ins; its site data is deleted.',
                   action: 'Delete'
                 },
                 onPress: () => run('container.delete', { id: c.id })
@@ -4677,8 +4499,6 @@ function boostsSection({ state, tab, boost }: SectionContext): RowGroup[] {
     {
       id: 'boosts',
       heading: 'Active Boosts',
-      description:
-        'Boosts change how a website looks: tint its colours, swap fonts, zap elements away or force dark mode. They apply to every page of the site and stay until you remove them.',
       rows: state.boosts.map((b) => {
         const parts = [
           b.tint && 'tint',
@@ -4708,7 +4528,6 @@ function boostsSection({ state, tab, boost }: SectionContext): RowGroup[] {
               destructive: true,
               confirm: {
                 title: `Remove the Boost for ${b.domain}?`,
-                description: 'The site shows as its author made it again.',
                 action: 'Remove'
               },
               onPress: () => run('boost.remove', { domain: b.domain })
@@ -4738,9 +4557,7 @@ function boostsSection({ state, tab, boost }: SectionContext): RowGroup[] {
           label: site
             ? `Boost ${new URL(site.url).hostname.replace(/^www\./, '')}`
             : 'Boost a site',
-          description: site
-            ? 'Opens the Boost editor on the site you came from.'
-            : 'Open a site and tap the sparkle in the address bar.',
+          description: site ? undefined : 'Open a site first.',
           button: 'Boost…',
           disabled: !site,
           onPress: () => site && boost(site.id)
@@ -4767,8 +4584,7 @@ function modsSection({ state }: SectionContext): RowGroup[] {
     {
       id: 'mods',
       heading: 'Mods',
-      description:
-        'Custom CSS for the browser chrome, like Zen’s Mods and userChrome.css. Style hooks: .zen-tab, .zen-essential, .zen-panel, .zen-content-frame, .zen-toolbar-button, [data-active].',
+      description: 'Custom CSS for the browser interface.',
       rows: state.mods.map((mod) =>
         item(
           `mod:${mod.id}`,
@@ -4816,7 +4632,6 @@ function modsSection({ state }: SectionContext): RowGroup[] {
               destructive: true,
               confirm: {
                 title: `Remove ${mod.name}?`,
-                description: 'Its CSS stops applying to the browser.',
                 action: 'Remove'
               },
               onPress: () => run('mod.remove', { id: mod.id })
@@ -4835,7 +4650,6 @@ function modsSection({ state }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'new-mod',
           label: 'New Mod',
-          description: 'Starts an empty stylesheet you edit here.',
           button: 'New',
           onPress: () => run('mod.add', { name: 'New Mod', css: '/* your CSS */\n' })
         },
@@ -4911,8 +4725,6 @@ function appsSection({ state }: SectionContext): RowGroup[] {
     {
       id: 'apps',
       heading: 'Apps and shortcuts',
-      description:
-        "Sites installed as apps open in a window of their own; a shortcut opens its page as a tab or in a window, as you chose when you made it. To add one, open the site and pick Install… or Create Shortcut… from the app menu's Save and Share.",
       rows: apps.map((app) =>
         item(
           `app:${app.id}`,
@@ -4996,26 +4808,30 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
     groups.push(codingAgentsGroup(state.agentClients, state.agentSkills))
   groups.push({
     id: 'server',
-    heading: 'Server',
-    description:
-      'Let any AI agent drive this browser through a built-in Model Context Protocol server. Agents open their own tabs, read pages and click and type in them; each one gets a coloured cursor and tab badge.',
+    heading: 'Browser control',
     rows: [
       {
         kind: 'switch',
         id: 'mcp-enabled',
-        label: 'Enable the MCP server',
-        description:
-          server.error ??
-          (server.running && server.url ? `Running at ${server.url}` : 'The server is off.'),
-        keywords: ['mcp', 'model context protocol'],
+        label: 'Let agents control Zenium',
+        description: server.error ?? undefined,
+        tone: server.error ? 'danger' : undefined,
+        keywords: ['mcp', 'model context protocol', 'server'],
         checked: a.enabled,
         onChange: (v) => setAgents({ enabled: v })
+      },
+      {
+        kind: 'switch',
+        id: 'mcp-lan',
+        label: 'Allow other devices on Wi-Fi',
+        keywords: ['local network', 'lan'],
+        checked: a.lan,
+        onChange: (v) => setAgents({ lan: v })
       },
       {
         kind: 'field',
         id: 'mcp-port',
         label: 'Port',
-        description: undefined,
         value: String(a.port),
         input: 'number',
         min: 1024,
@@ -5027,74 +4843,38 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
           setAgents({ port })
           return undefined
         }
-      },
-      {
-        kind: 'switch',
-        id: 'mcp-lan',
-        label: 'Allow devices on the local network',
-        description:
-          'Off by default. Lets an agent on another device drive this browser over Wi-Fi.',
-        checked: a.lan,
-        onChange: (v) => setAgents({ lan: v })
       }
     ]
   })
   if (a.enabled && server.running && server.url) {
     const url = server.url
-    const httpConfig = JSON.stringify({ mcpServers: { zenium: { url } } }, null, 2)
-    const stdioConfig = JSON.stringify(
-      { mcpServers: { zenium: { command: 'zenium', args: ['--mcp'] } } },
-      null,
-      2
-    )
     groups.push({
       id: 'connect',
-      heading: 'Other MCP clients',
-      description:
-        'For an app that is not set up above: point it at this address. Put the token in an Authorization: Bearer header, or append ?token=… to the URL.' +
-        (server.lanUrls.length
-          ? ` On the local network: ${server.lanUrls.join(', ')} – only share the token with devices you trust.`
-          : ''),
+      heading: 'Connect manually',
       rows: [
         {
           kind: 'custom',
           id: 'mcp-endpoint',
-          label: 'Streamable HTTP endpoint',
-          keywords: [url],
-          render: () => <CopyRow label="Streamable HTTP endpoint" value={url} />
+          label: 'Address',
+          keywords: [url, 'endpoint', 'url', 'streamable http', ...server.lanUrls],
+          render: () => <CopyRow label="Address" value={url} />
         },
         {
           kind: 'custom',
           id: 'mcp-token',
-          label: 'Connection token',
-          description: 'Skips the approval prompt.',
-          render: () => <CopyRow label="Connection token" value={server.token} secret />
-        },
-        {
-          kind: 'custom',
-          id: 'mcp-config',
-          label: 'mcp.json (URL)',
-          keywords: ['config', 'streamable http'],
-          render: () => <CodeBlock label="mcp.json (URL)" value={httpConfig} />
-        },
-        {
-          kind: 'custom',
-          id: 'mcp-config-stdio',
-          label: 'mcp.json (command)',
-          description: 'For clients that start the server themselves over stdio.',
-          keywords: ['config', 'stdio', 'command'],
-          render: () => <CodeBlock label="mcp.json (command)" value={stdioConfig} />
+          label: 'Token',
+          keywords: ['connection token', 'bearer'],
+          render: () => <CopyRow label="Token" value={server.token} secret />
         },
         {
           kind: 'action',
           id: 'mcp-regenerate',
-          label: 'Regenerate token',
-          description: 'Agents using the old token must reconnect.',
-          button: 'Regenerate…',
+          label: 'New token',
+          button: 'Regenerate',
           destructive: true,
           confirm: {
-            title: 'Regenerate the connection token?',
-            description: 'Every agent that connects with the current token is cut off.',
+            title: 'Regenerate the token?',
+            description: 'Agents using the current token are disconnected.',
             action: 'Regenerate'
           },
           onPress: () => run('agent.regenerateToken', undefined)
@@ -5109,39 +4889,33 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
       rows: [
         choice({
           id: 'agent-default-mode',
-          label: 'Default mode for new agents',
+          label: 'Work in',
           value: a.defaultMode,
-          sheetDescription:
-            'Foreground brings the agent’s tab in front of you before each action; background keeps you on your own tab.',
           options: [
-            { value: 'foreground', label: 'Foreground (watch it work)' },
-            { value: 'background', label: 'Background (out of your way)' }
+            { value: 'foreground', label: 'Foreground' },
+            { value: 'background', label: 'Background' }
           ],
           onChange: (v) => setAgents({ defaultMode: v })
         }),
         {
           kind: 'switch',
           id: 'agent-cursor',
-          label: 'Show the agent’s cursor',
-          description: 'Draw a labelled cursor in the pages an agent drives.',
+          label: 'Show agent cursor',
           checked: a.showCursor,
           onChange: (v) => setAgents({ showCursor: v })
         },
         {
           kind: 'switch',
           id: 'agent-approve',
-          label: 'Ask before a new agent connects',
-          description:
-            'When off, any agent that reaches the server may control the browser. The connection token always skips the prompt.',
+          label: 'Ask before new agents connect',
           checked: a.approveNewAgents,
           onChange: (v) => setAgents({ approveNewAgents: v })
         },
         {
           kind: 'switch',
           id: 'agent-scripts',
-          label: 'Allow agents to run JavaScript in pages',
-          description:
-            'Off by default. Lets an agent run arbitrary script in the pages it drives, including sites you are signed in to.',
+          label: 'Let agents run scripts in pages',
+          keywords: ['javascript'],
           checked: a.allowScripts,
           onChange: (v) => setAgents({ allowScripts: v })
         }
@@ -5149,12 +4923,12 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
     },
     {
       id: 'connected',
-      heading: 'Connected agents',
+      heading: 'Connected',
       rows: state.agents.map((agent) =>
         item(
           `agent:${agent.id}`,
           agent.name,
-          `${agent.pending ? 'Awaiting approval · ' : ''}${agent.transport === 'stdio' ? 'stdio' : 'HTTP'} · ${agent.groupIds.length} group${agent.groupIds.length === 1 ? '' : 's'} · ${agent.tabIds.length} tab${agent.tabIds.length === 1 ? '' : 's'} · ${agent.calls} action${agent.calls === 1 ? '' : 's'} · active ${relativeTime(agent.lastActiveAt)}`,
+          `${agent.pending ? 'Waiting for approval · ' : ''}${agent.tabIds.length} tab${agent.tabIds.length === 1 ? '' : 's'} · active ${relativeTime(agent.lastActiveAt)}`,
           [
             choice({
               id: `agent:${agent.id}:mode`,
@@ -5170,7 +4944,6 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
               kind: 'action',
               id: `agent:${agent.id}:disconnect`,
               label: 'Disconnect',
-              description: 'Releases the tabs it opened.',
               button: 'Disconnect…',
               destructive: true,
               confirm: { title: `Disconnect ${agent.name}?`, action: 'Disconnect' },
@@ -5188,27 +4961,24 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
           }
         )
       ),
-      empty: a.enabled
-        ? 'No agents connected – point an MCP client at the endpoint above'
-        : 'Turn the server on to let agents connect'
+      empty: a.enabled ? 'No agents connected' : 'Agent control is off'
     }
   )
   if (state.awayAgents.length > 0) {
     groups.push({
       id: 'away',
-      heading: 'Disconnected agents',
+      heading: 'Disconnected',
       rows: state.awayAgents.map((agent) => {
         const words = agentReleaseWords(agent.name, agent.groupIds.length, agent.tabIds.length)
         return item(
           `away:${agent.claimId}`,
           agent.name,
-          `${agent.groupIds.length} group${agent.groupIds.length === 1 ? '' : 's'} · ${agent.tabIds.length} tab${agent.tabIds.length === 1 ? '' : 's'} · last seen ${relativeTime(agent.lastSeenAt)}`,
+          `${agent.tabIds.length} tab${agent.tabIds.length === 1 ? '' : 's'} · last seen ${relativeTime(agent.lastSeenAt)}`,
           [
             {
               kind: 'action',
               id: `away:${agent.claimId}:release`,
               label: 'Release',
-              description: 'Keeps its tabs open for you; the agent cannot resume them.',
               button: 'Release…',
               confirm: {
                 title: words.title,
@@ -5235,14 +5005,13 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
   if (a.approvedNames.length > 0) {
     groups.push({
       id: 'remembered',
-      heading: 'Remembered agents',
+      heading: 'Allowed without asking',
       rows: a.approvedNames.map((name) =>
-        item(`approved:${name}`, name, 'Allowed to connect without asking', [
+        item(`approved:${name}`, name, undefined, [
           {
             kind: 'action',
             id: `approved:${name}:forget`,
             label: 'Forget',
-            description: 'It is asked about the next time it connects.',
             button: 'Forget',
             onPress: () => run('agent.forget', { name })
           }
@@ -5254,94 +5023,60 @@ function agentsSection({ state, set }: SectionContext): RowGroup[] {
 }
 
 /**
- * Settings › AI Agents › Coding agents (desktop hosts, `capabilities.agentSkills`): one button
- * that connects every coding agent found on this computer – Zenium's MCP server added to each
- * agent's own settings file (`main/agent/mcpClients.ts`) and the `zenium-browser` skill
- * installed once in the shared skills folder, plus the two agents that do not read it
- * (`main/agent/skills.ts`). A row per agent found says where its entry is; one row says where
- * the skill is. Remove takes everything Zenium added out again and puts back what was there.
+ * Settings › AI Agents › Coding agents (desktop hosts, `capabilities.agentSkills`): one row, one
+ * button. Set up connects every coding agent found on this computer – Zenium's MCP server added
+ * to each agent's own settings file (`main/agent/mcpClients.ts`) and the `zenium-browser` skill
+ * installed where agents look (`main/agent/skills.ts`); once everything found is connected the
+ * button becomes Remove, which takes out what Zenium added and puts back what was there. Which
+ * agents and which files stay out of sight: the row names a count, or the one problem to fix.
  */
 function codingAgentsGroup(clients: AgentClientsStatus, skills: AgentSkillStatus): RowGroup {
   const shown = clients.clients.filter((c) => c.detected || c.installed)
   const connected = shown.filter((c) => c.installed)
   const waiting = shown.filter((c) => !c.installed)
-  // The skills folders, without the skill's own folder name the row's label already says.
-  const skillDirs = skills.targets
-    .filter((t) => t.installed)
-    .map((t) => t.dir.replace(/\/zenium-browser$/, ''))
-  const anything = connected.length > 0 || skillDirs.length > 0
-  const error = clients.error ?? skills.error
-  const count =
-    shown.length === 0
-      ? 'No coding agents found on this computer'
-      : connected.length === 0
-        ? `Found ${shown.length} agent${shown.length === 1 ? '' : 's'} · not set up yet`
-        : waiting.length === 0
-          ? `Set up for ${connected.length} agent${connected.length === 1 ? '' : 's'}`
-          : `Set up for ${connected.length} of ${shown.length} agents found`
-  const rows: SettingsRow[] = [
-    {
-      kind: 'info',
-      id: 'agents-status',
-      label: 'Status',
-      description: error ?? count,
-      tone: error ? 'danger' : undefined,
-      trailing: error ? (
-        <CircleAlert className="zen-settings-trailing-glyph" aria-hidden="true" />
-      ) : undefined,
-      keywords: ['mcp', 'skill', 'set up', 'connect', ...clients.clients.map((c) => c.label)]
-    },
-    ...shown.map((c): SettingsRow => ({
-      kind: 'info',
-      id: `agent-client:${c.id}`,
-      label: c.label,
-      description: c.note ?? (c.installed ? c.file : `Not set up yet · ${c.file}`),
-      address: c.note === null && c.installed,
-      tone: c.note ? (isSkillFailure(c.note) ? 'danger' : 'warn') : undefined,
-      keywords: ['mcp', c.file]
-    })),
-    {
-      kind: 'info',
-      id: 'agents-skill',
-      label: 'zenium-browser skill',
-      description:
-        skills.targets.find((t) => t.note)?.note ??
-        (skillDirs.length ? skillDirs.join(', ') : 'Not installed yet'),
-      address: skillDirs.length > 0 && !skills.targets.some((t) => t.note),
-      tone: skills.targets.some((t) => t.note && isSkillFailure(t.note))
-        ? 'danger'
-        : skills.targets.some((t) => t.note)
-          ? 'warn'
-          : undefined,
-      keywords: ['skill', 'agents', ...skills.targets.map((t) => t.dir)]
-    },
-    {
-      kind: 'action',
-      id: 'agents-setup',
-      label: anything ? 'Set up again' : 'Set up every agent',
-      description: anything
-        ? 'Adds Zenium to agents installed since, and repairs any entry that went missing.'
-        : 'Turns the MCP server on, adds Zenium to each agent above and installs the skill.',
-      button: anything ? 'Set up again' : 'Set up',
-      onPress: () => run('agent.setup', undefined)
-    }
-  ]
-  if (anything)
-    rows.push({
-      kind: 'action',
-      id: 'agents-remove',
-      label: 'Remove from every agent',
-      description:
-        'Takes out what Zenium added and puts back what was there before; anything you changed stays.',
-      button: 'Remove',
-      onPress: () => run('agent.removeSetup', undefined)
-    })
+  const skillInstalled = skills.targets.some((t) => t.installed)
+  const anything = connected.length > 0 || skillInstalled
+  const failure =
+    clients.error ??
+    skills.error ??
+    shown.find((c) => c.note && isSkillFailure(c.note))?.note ??
+    skills.targets.find((t) => t.note && isSkillFailure(t.note))?.note ??
+    null
+  const done = anything && waiting.length === 0 && failure === null
+  const status = failure
+    ? failure
+    : done
+      ? `Connected to ${connected.length} agent${connected.length === 1 ? '' : 's'}`
+      : shown.length === 0
+        ? 'No agents found'
+        : connected.length === 0
+          ? `${shown.length} agent${shown.length === 1 ? '' : 's'} found`
+          : `${waiting.length} new agent${waiting.length === 1 ? '' : 's'} found`
   return {
     id: 'coding-agents',
-    heading: 'Coding agents',
-    description:
-      'Connect every coding agent on this computer in one step: Zenium adds itself to each one’s MCP settings and installs its skill where agents look. Nothing else in those files changes, and each keeps a backup.',
-    rows
+    heading: null,
+    rows: [
+      done
+        ? {
+            kind: 'action',
+            id: 'agents-remove',
+            label: 'Coding agents',
+            description: status,
+            keywords: ['mcp', 'skill', 'set up', 'connect', 'remove', ...shown.map((c) => c.label)],
+            button: 'Remove',
+            onPress: () => run('agent.removeSetup', undefined)
+          }
+        : {
+            kind: 'action',
+            id: 'agents-setup',
+            label: 'Coding agents',
+            description: status,
+            tone: failure ? 'danger' : undefined,
+            keywords: ['mcp', 'skill', 'set up', 'connect', ...shown.map((c) => c.label)],
+            button: failure ? 'Try again' : 'Set up',
+            onPress: () => run('agent.setup', undefined)
+          }
+    ]
   }
 }
 
@@ -5404,7 +5139,6 @@ function passwordsSection({ state, tab, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'passwords-offer-to-save',
           label: PASSWORDS_COPY.offerToSave.label,
-          description: PASSWORDS_COPY.offerToSave.description,
           controlled: offerControl,
           checked: heldSwitch(offerControl, s.offerToSave),
           onChange: (v) => patch({ offerToSave: v })
@@ -5419,7 +5153,6 @@ function passwordsSection({ state, tab, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'passwords-leak-detection',
           label: PASSWORDS_COPY.leakDetection.label,
-          description: PASSWORDS_COPY.leakDetection.description,
           keywords: ['leak', 'breach', 'compromised', 'data breach', 'exposed', 'pwned'],
           checked: s.leakDetection,
           onChange: (v) => patch({ leakDetection: v })
@@ -5427,7 +5160,6 @@ function passwordsSection({ state, tab, set }: SectionContext): RowGroup[] {
         choice({
           id: 'passwords-reauth-grace',
           label: PASSWORDS_COPY.grace.label,
-          sheetDescription: PASSWORDS_COPY.grace.description,
           keywords: ['re-authentication', 'grace period', 'verify', 'reveal', 'copy'],
           value: String(s.reauthGraceSeconds),
           options: PASSWORD_GRACE_OPTIONS,
@@ -5463,7 +5195,6 @@ function passwordsSection({ state, tab, set }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'passwords-import',
           label: PASSWORDS_COPY.importCsv.label,
-          description: PASSWORDS_COPY.importCsv.description,
           keywords: ['csv', 'chrome', 'firefox', 'bitwarden', 'lastpass', 'keepass'],
           leaves: 'chevron',
           onPress: () => open('settings')
@@ -5472,7 +5203,6 @@ function passwordsSection({ state, tab, set }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'passwords-export',
           label: PASSWORDS_COPY.exportCsv.label,
-          description: PASSWORDS_COPY.exportCsv.description,
           keywords: ['csv', 'backup'],
           leaves: 'chevron',
           onPress: () => open('settings')
@@ -5500,8 +5230,6 @@ function securitySection({ state }: SectionContext): RowGroup[] {
     {
       id: 'security-permissions',
       heading: 'Site permissions',
-      description:
-        'Answers you gave sites asking to open pop-ups, to hand links to another app, or to use the camera, location and more.',
       rows: [
         ...rules.map(permissionRuleRow),
         ...(rules.length > 1
@@ -5510,12 +5238,10 @@ function securitySection({ state }: SectionContext): RowGroup[] {
                 kind: 'action',
                 id: 'security-forget-all',
                 label: 'Forget all site permissions',
-                description: 'Every site asks again the next time it needs something.',
                 button: 'Forget all…',
                 destructive: true,
                 confirm: {
                   title: 'Forget all site permissions?',
-                  description: 'Every site asks again the next time it needs something.',
                   action: 'Forget all'
                 },
                 onPress: () => run('permissions.reset', undefined)
@@ -5523,22 +5249,19 @@ function securitySection({ state }: SectionContext): RowGroup[] {
             ]
           : [])
       ],
-      empty: 'No site permissions remembered yet'
+      empty: 'No saved permissions'
     },
     // Chrome's Notifications row (SET-26): the phone's system screen for this app's notifications,
     // where each channel – downloads, sites, updates, private tabs – is turned on or off.
     {
       id: 'security-notifications',
       heading: 'Notifications',
-      description:
-        'Zenium’s own notifications – downloads, sites, updates, private tabs – are turned on and off in the system settings.',
       layouts: ['phone'],
       rows: [
         {
           kind: 'action',
           id: 'notification-settings',
           label: 'Notification settings',
-          description: 'Which of Zenium’s notifications show, and how.',
           keywords: ['notifications', 'alerts', 'channels', 'system settings', 'sound', 'badge'],
           leaves: 'external',
           onPress: () => run('app.openNotificationSettings', undefined)
@@ -5553,7 +5276,7 @@ function securitySection({ state }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'security-forget-session',
           label: 'Forget sign-ins and certificates',
-          description: 'Remembered until Zenium quits, in memory only',
+          description: 'Until Zenium quits',
           keywords: ['password', 'http authentication', 'client certificate', 'log in'],
           button: 'Forget',
           onPress: () => run('security.forgetSession', undefined)
@@ -5582,7 +5305,6 @@ function permissionRuleRow(rule: PermissionRule): SettingsRow {
         kind: 'action',
         id: `${id}:forget`,
         label: 'Forget this answer',
-        description: 'The site asks again the next time it needs it.',
         button: 'Forget',
         onPress: () =>
           run('permissions.forget', { origin: rule.origin, permission: rule.permission })
@@ -5629,7 +5351,7 @@ function shortcutsSection({ state }: SectionContext): RowGroup[] {
     {
       id: 'preset',
       heading: 'Preset',
-      description: 'Click a shortcut, then press the new keys. Backspace clears it, Esc cancels.',
+      description: 'Click a shortcut, then press the new keys.',
       rows: [
         choice<ShortcutPreset>({
           id: 'shortcut-preset',
@@ -5701,7 +5423,6 @@ function defaultBrowserSection({ state }: SectionContext): RowGroup[] {
           kind: 'info',
           id: 'default-browser',
           label: 'Zenium is your default browser',
-          description: 'Links from other apps open here.',
           keywords: ['default browser', 'links'],
           trailing: (
             <Check
@@ -5816,8 +5537,6 @@ function updatesSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'switch',
           id: 'auto-check',
           label: 'Check for updates automatically',
-          description:
-            'On startup and every six hours. Nothing is installed without you seeing it here first.',
           checked: prefs.autoCheck,
           onChange: (v) => set({ updates: { ...prefs, autoCheck: v } })
         },
@@ -5827,8 +5546,6 @@ function updatesSection({ state, set }: SectionContext): RowGroup[] {
                 kind: 'switch',
                 id: 'auto-download',
                 label: 'Download updates in the background',
-                description:
-                  'Fetch a new version as soon as it is found; it installs when you restart Zenium.',
                 checked: prefs.autoDownload,
                 disabled: !prefs.autoCheck,
                 onChange: (v: boolean) => set({ updates: { ...prefs, autoDownload: v } })
@@ -5839,10 +5556,6 @@ function updatesSection({ state, set }: SectionContext): RowGroup[] {
           id: 'release-channel',
           label: 'Release channel',
           value: prefs.channel,
-          sheetDescription:
-            u.channel === 'beta' && prefs.channel !== 'beta'
-              ? 'Pre-release builds follow the beta channel until a final release replaces them.'
-              : 'Beta receives pre-releases (x.y.z-beta.n) as well as final releases.',
           options: [
             { value: 'stable', label: 'Stable' },
             { value: 'beta', label: 'Beta (pre-releases)' }
@@ -5866,9 +5579,7 @@ function updatesSection({ state, set }: SectionContext): RowGroup[] {
           id: 'verification',
           label: 'Verification',
           description:
-            u.signature === 'verified'
-              ? 'Release manifests are signed; this build checks the signature before trusting a release, then verifies every download against its SHA-256.'
-              : 'Every download is verified against the SHA-256 the release publishes.',
+            u.signature === 'verified' ? 'Signed and checksum-verified' : 'Checksum-verified',
           trailing:
             u.signature === 'verified' ? (
               <Check
@@ -5949,7 +5660,6 @@ function systemSection({ state, set }: SectionContext): RowGroup[] {
     {
       id: 'connection',
       heading: 'Connection',
-      description: APP_PROXY_COPY.defaultDescription,
       rows: [
         choice({
           id: 'proxy-default',
@@ -5992,7 +5702,6 @@ function systemSection({ state, set }: SectionContext): RowGroup[] {
     {
       id: 'proxy-routes',
       heading: APP_PROXY_COPY.routes,
-      description: APP_PROXY_COPY.routesDescription,
       rows: [
         ...proxy.routes.map((route) => proxyRouteItem(route, proxy, put)),
         {
@@ -6018,7 +5727,6 @@ function systemSection({ state, set }: SectionContext): RowGroup[] {
     {
       id: 'proxy-agents',
       heading: APP_PROXY_COPY.agents,
-      description: APP_PROXY_COPY.agentsDescription,
       rows: [
         choice({
           id: 'proxy-agent-default',
@@ -6085,7 +5793,6 @@ function systemSection({ state, set }: SectionContext): RowGroup[] {
           kind: 'action',
           id: 'proxy-settings',
           label: APP_PROXY_COPY.openSystem,
-          description: APP_PROXY_COPY.openSystemDescription,
           keywords: ['proxy', 'network', 'pac', 'system', 'computer', "computer's proxy settings"],
           leaves: 'external',
           onPress: () => void openProxySettings()
@@ -6441,7 +6148,6 @@ function aboutSection({ state, navigate, formFactor }: SectionContext): RowGroup
       kind: 'action',
       id: 'get-help',
       label: 'Get help',
-      description: 'Zenium’s guide on GitHub.',
       leaves: 'external',
       onPress: () => run('app.openExternal', { url: HELP_URL })
     },
@@ -6449,7 +6155,6 @@ function aboutSection({ state, navigate, formFactor }: SectionContext): RowGroup
       kind: 'action',
       id: 'report-issue',
       label: 'Report an issue',
-      description: 'Tell the project what went wrong, on GitHub.',
       leaves: 'external',
       onPress: () => run('app.openExternal', { url: ISSUES_URL })
     }
@@ -6475,7 +6180,6 @@ function aboutSection({ state, navigate, formFactor }: SectionContext): RowGroup
             kind: 'action',
             id: 'default-browser',
             label: 'Set as default browser',
-            description: 'Open links from other apps in Zenium.',
             onPress: () => run('defaultBrowser.request', { source: 'settings' })
           }
     )
@@ -6512,14 +6216,13 @@ function aboutSection({ state, navigate, formFactor }: SectionContext): RowGroup
       kind: 'info',
       id: 'engine',
       label: 'Engine',
-      description:
-        'Blink and V8 – the same engine as Chrome. The chrome reimplements Zen Browser 1.22: Spaces, Essentials, Glance, Split View, compact mode, window sync, Boosts, Live Folders, Reader View, Mods and cross-device sync.'
+      description: 'Blink and V8, the engine behind Chrome.'
     },
     {
       kind: 'action',
       id: 'upstream',
       label: 'Upstream project',
-      description: 'zen-browser.app – this port is not affiliated with the Zen team.',
+      description: 'Not affiliated with the Zen team.',
       leaves: 'external',
       onPress: () => run('app.openExternal', { url: 'https://zen-browser.app' })
     },
@@ -6527,7 +6230,6 @@ function aboutSection({ state, navigate, formFactor }: SectionContext): RowGroup
       kind: 'action',
       id: 'licences',
       label: 'Open-source licences',
-      description: 'The software Zenium is built with, and the licence each part comes under.',
       keywords: ['credits', 'licenses', 'open source', 'third party'],
       leaves: 'chevron',
       onPress: () => openPage('licences')
@@ -6545,7 +6247,6 @@ function aboutSection({ state, navigate, formFactor }: SectionContext): RowGroup
           kind: 'action',
           id: 'privacy-notice',
           label: 'Privacy notice',
-          description: 'What Zenium keeps on this device and what leaves it.',
           leaves: 'chevron',
           keywords: ['privacy notice', 'legal', 'data'],
           onPress: () => openPage('privacy-notice')
@@ -6554,7 +6255,6 @@ function aboutSection({ state, navigate, formFactor }: SectionContext): RowGroup
           kind: 'action',
           id: 'terms',
           label: 'Terms',
-          description: 'The terms Zenium is provided under.',
           leaves: 'chevron',
           keywords: ['terms', 'legal', 'licence', 'license'],
           onPress: () => openPage('terms')

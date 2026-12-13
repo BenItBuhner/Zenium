@@ -70,8 +70,6 @@ describe('the default', () => {
     const blockAll = options[2]!
     expect(blockAll.description.startsWith('Browser-wide, not per site')).toBe(true)
     expect(blockAll.description).toContain('cookie jar')
-    // The always-allow list's exception moved to the picker's title block (§9.13: two lines).
-    expect(ui.SITE_DATA_TEXT.default.sheetDescription).toContain('always-allow list')
     // Every line fits two lines at 360 dp (#322 nit 2): about 80 characters at 13 px in the 296
     // the text has beside the radio; and a sentence takes its full stop (nit 4).
     for (const option of options) {
@@ -89,10 +87,10 @@ describe('the default', () => {
     expect(ui.siteDataPrivateOnlyMode(false)).toBe('block')
     expect(ui.SITE_DATA_TEXT.privateOnly.label(true)).toBe('Only in private windows')
     expect(ui.SITE_DATA_TEXT.privateOnly.label(false)).toBe('Only in private tabs')
-    expect(ui.siteDataPrivateOnlyDescription(true, false)).toBe(
-      'Outside private tabs, embedded sites can use cookies.'
+    expect(ui.siteDataPrivateOnlyDescription(true)).toBe(
+      'Elsewhere, embedded sites can use cookies.'
     )
-    expect(ui.siteDataPrivateOnlyDescription(false, true)).toBe(
+    expect(ui.siteDataPrivateOnlyDescription(false)).toBe(
       'Embedded sites cannot use cookies anywhere.'
     )
   })
@@ -111,7 +109,7 @@ describe('the lists', () => {
   })
 
   it('describe a list and its rows for the host’s timing of the clear', () => {
-    expect(ui.siteDataListDescription('clearOnExit', false)).toContain('when Zenium closes')
+    expect(ui.siteDataListDescription('clearOnExit', false)).toBe('')
     expect(ui.siteDataListDescription('clearOnExit', true)).toContain('the next time Zenium starts')
     expect(ui.siteDataPatternDescription('clearOnExit', false)).toBe('Cleared when Zenium closes')
     expect(ui.siteDataPatternDescription('clearOnExit', true)).toBe(
@@ -121,10 +119,7 @@ describe('the lists', () => {
     // "Sites that can always use cookies" restated the heading (#322 nit 1).
     expect(ui.siteDataPatternDescription('allow', false)).toBeUndefined()
     expect(ui.siteDataPatternDescription('block', true)).toBeUndefined()
-    // The never list's line speaks the Delete verb (W8-11): "What a site stored is deleted when it is added".
-    expect(ui.siteDataListDescription('block', false)).toContain(
-      'What a site stored is deleted when it is added'
-    )
+    expect(ui.siteDataListDescription('block', false)).toBe('')
   })
 
   it('find the list holding a pattern as typed, in the grammar’s canonical form', () => {
@@ -182,7 +177,8 @@ describe('clear on exit', () => {
     const base = ui.clearOnExitDescription(status())
     expect(base).toBe(ui.SITE_DATA_TEXT.clearOnExit.description)
     expect(base).toContain('Saved passwords are never deleted this way')
-    expect(base.split('. ')).toHaveLength(2)
+    expect(base.split('. ')).toHaveLength(1)
+
     // The next-start timing is the phone's Clear on exit row's to say, once (#322 Q6 and (d)):
     // the group's paragraph is the same two sentences on the host that clears at its next start,
     // and the lists' standing clear is theirs to say, not this group's.

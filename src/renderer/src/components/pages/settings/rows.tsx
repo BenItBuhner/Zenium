@@ -174,7 +174,16 @@ export function GroupList({
           {group.description && (
             <p className="zen-settings-group-description">{group.description}</p>
           )}
-          {group.rows.length === 0 ? (
+          {variant === 'desktop' ? (
+            // The desktop draws a group's rows on one rounded card, hairlines between them.
+            <div className="zen-settings-card">
+              {group.rows.length === 0 ? (
+                <p className="zen-settings-empty">{group.empty}</p>
+              ) : (
+                <GroupRows rows={group.rows} ctx={ctx} variant={variant} />
+              )}
+            </div>
+          ) : group.rows.length === 0 ? (
             <p className="zen-settings-empty">{group.empty}</p>
           ) : (
             <GroupRows rows={group.rows} ctx={ctx} variant={variant} />
@@ -1307,8 +1316,9 @@ function StackedFieldRow({ row, caption }: { row: FieldRow; caption?: string }):
 }
 
 /**
- * A boolean on the desktop (§10.5, §6): Zen's 16 px checkbox left of the label, the description
- * under the label; the whole row is the checkbox's label, so a press anywhere on it toggles.
+ * A boolean on the desktop: the label (and its rare description) with a switch trailing it – a
+ * native checkbox drawn as the 36 × 20 toggle (`.zen-settings-switch`); the whole row is the
+ * checkbox's label, so a press anywhere on it toggles.
  * A row with a `leading` glyph seats it between the box and the label in the shared slot
  * (§10.5's Customise toolbar rows: the control's glyph after the box), on the label's line as
  * the box is (§9.2), hidden from the name the label gives the checkbox. Disabled as a dependent
@@ -1324,13 +1334,6 @@ function CheckRow({ row, caption }: { row: SwitchRow; caption?: string }): JSX.E
       className="zen-settings-row zen-settings-check-row zen-v2-row zen-v2-check-row"
       aria-disabled={disabled || undefined}
     >
-      <input
-        type="checkbox"
-        className="zen-v2-checkbox"
-        checked={row.checked}
-        disabled={disabled}
-        onChange={(e) => row.onChange(e.target.checked)}
-      />
       {row.leading && (
         <span className="zen-settings-leading" aria-hidden="true">
           {row.leading}
@@ -1341,6 +1344,13 @@ function CheckRow({ row, caption }: { row: SwitchRow; caption?: string }): JSX.E
         description={row.description}
         address={row.address}
         caption={caption}
+      />
+      <input
+        type="checkbox"
+        className="zen-settings-switch"
+        checked={row.checked}
+        disabled={disabled}
+        onChange={(e) => row.onChange(e.target.checked)}
       />
     </label>
   )

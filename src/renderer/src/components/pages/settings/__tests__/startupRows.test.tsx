@@ -166,7 +166,7 @@ describe('Settings › On startup – "Open a specific page or set of pages"', (
     const empty = row(g, 'startup-pages-empty')
     expect(empty.kind).toBe('info')
     expect(empty.label).toBe('No pages yet')
-    expect(empty.description).toBe('Zenium opens the New Tab page until you add one.')
+    expect(empty.description).toBeFalsy()
   })
 
   it('Add a new page opens the form; the list full, the row is held with the reason', () => {

@@ -52,9 +52,6 @@ export function FontPreview({
       <p data-face="fixed" lang="en" aria-hidden="true">
         for (const page of tabs) page.render(fonts);
       </p>
-      <span className="zen-settings-description" data-part="description">
-        How a page’s text and its fixed-width text look with these settings.
-      </span>
     </div>
   )
 }

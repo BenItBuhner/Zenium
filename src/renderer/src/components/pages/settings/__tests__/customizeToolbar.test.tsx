@@ -266,7 +266,6 @@ describe('Look and Feel › the toolbar rows (settings-36)', () => {
       button: 'Customise…',
       form: {
         title: 'Customise toolbar',
-        description: 'Choose the controls beside the address bar and how they show.',
         body: 'list'
       }
     })
@@ -278,9 +277,7 @@ describe('Look and Feel › the toolbar rows (settings-36)', () => {
     expect(dialog.getAttribute('data-dialog')).toBe('form:customize-toolbar')
     expect(dialog.textContent).toContain('Customise toolbar')
     expect(dialog.textContent).not.toContain('Customize')
-    expect(dialog.textContent).toContain(
-      'Choose the controls beside the address bar and how they show.'
-    )
+    expect(dialog.textContent).not.toContain('Choose the controls')
   })
 
   it('"Reset to default" is not drawn while the bar is the default – never a disabled row on the first screen (§10.4, #297) – and, once something differs, undoes every fold and the downloads key at once', () => {
@@ -359,10 +356,10 @@ describe('the Customise toolbar dialog (the lead’s spec, §10.5)', () => {
         expect.arrayContaining(['zen-settings-row', 'zen-settings-check-row', 'zen-v2-check-row'])
       )
       const children = [...r.children]
-      expect(children[0]).toMatchObject({ tagName: 'INPUT', className: 'zen-v2-checkbox' })
-      expect(children[1].className).toBe('zen-settings-leading')
-      expect(children[1].querySelector('svg')).not.toBeNull()
-      expect(children[2].className).toBe('zen-settings-row-text')
+      expect(children[0].className).toBe('zen-settings-leading')
+      expect(children[0].querySelector('svg')).not.toBeNull()
+      expect(children[1].className).toBe('zen-settings-row-text')
+      expect(children[2]).toMatchObject({ tagName: 'INPUT', className: 'zen-settings-switch' })
       // Chrome's words for the two states are not drawn.
       expect(r.textContent).not.toMatch(/\bpin\b|\bunpin\b/i)
     }

@@ -62,9 +62,7 @@ describe('the Privacy and security hub cards', () => {
     // Q8: the line keeps "data breaches" because the check compares against one – Password
     // Checkup's Have I Been Pwned range lookup (`core/credentials/checkup.ts`), whose count the
     // Safety check's Passwords row reads (`core/privacy.ts`).
-    expect(PRIVACY_HUB_LINES.safetyCheck).toBe(
-      'Zenium can help keep you safe from data breaches, bad extensions and more'
-    )
+    expect(PRIVACY_HUB_LINES.safetyCheck).toBe('Check passwords, extensions and updates')
   })
 
   it('state the Third-party cookies setting on its card, in the host’s words for private contexts', () => {

@@ -33,19 +33,18 @@ export const SYNC_PASSPHRASE_MIN = 8
  */
 export const SYNC_COPY = {
   intro:
-    'Keep your Spaces, folders, pinned tabs, bookmarks, passwords and settings the same on every device. Pick a folder that your cloud drive or Syncthing already keeps in sync and a passphrase: everything is encrypted on this device before it is written, so the folder only ever holds ciphertext.',
+    'Encrypted on this device with your passphrase before it leaves. Only your devices can read it.',
   // The same paragraph on a host that can also reach a WebDAV server (ID-32): the server is
   // named beside the folder, and the closing clause holds for both – "there" is the folder or
   // the server the sentence has just named (the lead's Q4 ruling on #628: one dash pair, the
   // clause reworded rather than a second pair); the folder-only paragraph keeps its own clause.
   introServer:
-    'Keep your Spaces, folders, pinned tabs, bookmarks, passwords and settings the same on every device. Pick a folder that your cloud drive or Syncthing already keeps in sync – or a WebDAV server such as Nextcloud – and a passphrase: everything is encrypted on this device before it is written, so what is stored there is only ever ciphertext.',
+    'Encrypted on this device with your passphrase before it leaves. Only your devices can read it.',
   folder: 'Sync folder',
-  folderUnset: 'Choose a folder that your cloud drive keeps in sync.',
   device: 'This device',
-  deviceHint: 'The name other devices show for this one.',
+  deviceHint: '',
   turnOn: 'Turn on sync',
-  turnOnHint: 'Create the passphrase every device will share.',
+  turnOnHint: '',
   turnOnNeedsFolder: 'Choose a sync folder first.',
   turnOnNeedsServer: 'Fill in the server address, username and app password first.',
   // The transport choice (ID-32): where the encrypted records go. A value row on the phone
@@ -53,7 +52,7 @@ export const SYNC_COPY = {
   // desktop; each option's second line is what makes it the choice.
   transport: 'Sync through',
   transportFolder: 'A folder on this device',
-  transportFolderHint: 'Shared through your own cloud drive',
+  transportFolderHint: 'Your own cloud drive',
   transportWebDav: 'A WebDAV server',
   transportWebDavHint: 'Nextcloud and others',
   // The server form's rows (§9.12 fields in rows; the phone's one-field sheets). The address is
@@ -65,18 +64,17 @@ export const SYNC_COPY = {
   // typing, and not a refusal: the records are ciphertext either way, so the app password is
   // the one thing sent unprotected and the sentence names it alone.
   server: 'Server address',
-  serverHint: 'For Nextcloud: https://cloud.example.com/remote.php/dav/files/USERNAME/',
+  serverHint: 'For Nextcloud: …/remote.php/dav/files/USERNAME/',
   serverPlaceholder: 'https://',
   serverInvalid: 'Enter an address that starts with https:// or http://',
   serverPlainHttp: 'Over http:// the app password is sent unprotected.',
   username: 'Username',
-  usernameHint: 'Your account on the server.',
+  usernameHint: '',
   appPassword: 'App password',
-  appPasswordHint:
-    'Create one under Security in the server’s personal settings – never the account’s own password.',
+  appPasswordHint: 'Not your account password.',
   appPasswordSet: '••••••••',
   serverFolder: 'Folder',
-  serverFolderHint: 'Where the zenium-sync folder is kept on the server.',
+  serverFolderHint: '',
   serverRootFolder: 'The top level of your files',
   // The toast's word when the connected page's Folder row is copied from its hold's Copy – the
   // phone sheet's row, the tablet card's button (services seed #34; the lead: the toast "names
@@ -93,7 +91,7 @@ export const SYNC_COPY = {
   // the server sends elsewhere – the host's fetch follows no redirect, so an `http://` address
   // bounced to `https://` says so and wants the https address typed.
   test: 'Test connection',
-  testHint: 'Reaches the server with these details; nothing is written yet.',
+  testHint: '',
   testing: 'Connecting…',
   connected: 'Connected.',
   refused: 'The server refused the sign-in.',
@@ -115,7 +113,7 @@ export const SYNC_COPY = {
   appPasswordAgainHint: 'The one the server takes now; the old one is forgotten.',
   passphraseTitle: 'Create a passphrase',
   passphraseDescription:
-    'Zenium uses your passphrase to encrypt your data. Anyone who has your passphrase can read your encrypted data. Zenium can’t recover your data if you forget your passphrase.',
+    'Your data is encrypted with this passphrase on this device. Zenium never sees it and cannot recover it if you forget it.',
   passphrase: 'Passphrase',
   confirm: 'Confirm passphrase',
   tooShort: `Use at least ${SYNC_PASSPHRASE_MIN} characters`,
@@ -128,17 +126,15 @@ export const SYNC_COPY = {
   folderLostHint: 'Choose it again to keep syncing.',
   chooseAgain: 'Choose folder',
   mergeRow: 'This folder already has synced data',
-  mergeRowHint: 'Choose how it comes together with this device to finish setting up.',
+  mergeRowHint: 'Choose how to combine it.',
   mergeTitle: 'Combine with the data in this folder?',
   mergeDescription:
     'Another device has already synced to this folder. The first sync brings the two together the way you choose.',
   merge: 'Merge',
-  mergeHint:
-    'What the other devices synced is added to this device, and this device’s Spaces to theirs.',
+  mergeHint: 'Combine both devices’ data.',
   replace: 'Keep only this device’s data',
   // Two lines at the phone's width (§10.4 clamps a row's description at two).
-  replaceHint:
-    'Their Spaces, folders and settings are replaced with this device’s; passwords are always merged.',
+  replaceHint: 'Passwords are always merged.',
   continue: 'Continue',
   devices: 'Other devices',
   noDevices: 'No other device has synced to this folder yet',
@@ -153,14 +149,14 @@ export const SYNC_COPY = {
   remoteTabsDeviceEmpty: 'No open tabs on this device',
   scope: 'What you sync',
   turnOff: 'Turn off sync',
-  turnOffHint: 'This device stops syncing and keeps what it has.',
+  turnOffHint: '',
   turnOffTitle: 'Turn off sync?',
   turnOffDescription:
     'This device stops syncing and keeps everything it has. Other devices keep syncing with each other.',
   // The prompt's one choice on both hosts (§9.23): a checkbox row submitted with Turn off, never
   // a row or a second action of its own.
   wipeRemote: 'Also remove this device’s data from the folder',
-  wipeRemoteHint: 'Other devices forget what this one synced; what they have of their own stays.',
+  wipeRemoteHint: '',
   turnOffAction: 'Turn off',
   // The Zenium account (the third transport, first among them where the host reaches the
   // service): the paragraph that names it before the folder and the server, its option in Sync
@@ -168,18 +164,18 @@ export const SYNC_COPY = {
   // stands with the wait and Cancel until the tab is approved, then the account's email with
   // Sign out; the passphrase step is Turn on sync's, as for the other two.
   introAccount:
-    'Keep your Spaces, folders, pinned tabs, bookmarks, passwords and settings the same on every device. Sign in to your Zenium account – or pick a folder that your cloud drive keeps in sync, or a WebDAV server such as Nextcloud – and choose a passphrase: everything is encrypted on this device before it is sent, so what is stored is only ever ciphertext.',
+    'Encrypted on this device with your passphrase before it leaves. Not even Zenium can read it.',
   transportAccount: 'Zenium account',
-  transportAccountHint: 'Recommended – nothing else to set up',
+  transportAccountHint: 'Recommended',
   account: 'Zenium account',
   accountSignIn: 'Sign in',
-  accountSignInHint: 'Opens the sign-in page in a new tab.',
+  accountSignInHint: '',
   accountSignInAgain: 'Sign in again',
   accountWaiting: 'Waiting for the sign-in to finish in the new tab…',
   accountCancel: 'Cancel sign-in',
   accountCancelAction: 'Cancel',
   accountSignOut: 'Sign out',
-  accountSignOutHint: 'This device forgets the sign-in.',
+  accountSignOutHint: '',
   accountSignOutSyncHint: 'This device stops syncing and keeps what it has.',
   accountSignOutTitle: 'Sign out of your Zenium account?',
   accountSignOutDescription:
@@ -207,21 +203,18 @@ export const SYNC_COPY = {
   // Link devices with a code (`shared/syncLink.ts`): the quick way, no account and no passphrase.
   linkHeading: 'Link your devices',
   whereLinked: 'Where it syncs',
-  linkIntro:
-    'The quickest way: show a code on one device and scan it on the other. No account and no passphrase to type – everything stays end-to-end encrypted.',
+  linkIntro: 'End-to-end encrypted. No account needed.',
   linkShow: 'Link a phone or computer',
-  linkShowHint: 'Show a code your other device scans. This computer keeps them in sync over Wi-Fi.',
-  linkShowServerHint: 'Show a code your other device scans to join this sync.',
+  linkShowServerHint: '',
+  linkShowHint: '',
+  folderUnset: 'Not chosen',
   linkShowAction: 'Show code…',
   linkShowTitle: 'Link a phone or computer',
-  linkShowDescription:
-    'On the other device, open Zenium › Settings › Sync › Join with a code, then scan this code.',
+  linkShowDescription: 'On the other device, open Settings › Sync › Join with a code.',
   linkPreparing: 'Getting the code ready…',
-  linkCodeHubNote:
-    'Your devices sync through this computer whenever they are on the same Wi-Fi and Zenium is open here. Your computer may ask to allow Zenium on the network: allow it.',
+  linkCodeHubNote: 'Syncs through this computer on the same Wi-Fi.',
   linkCodeServerNote: 'The other device will sync through the same server as this one.',
-  linkCodeSecret:
-    'Anyone with this code can read your synced data. Only scan it with your own devices.',
+  linkCodeSecret: 'Anyone with this code can read your synced data. Keep it to your own devices.',
   linkCodeAccount:
     'This device syncs through your Zenium account. Sign in to the same account on the other device instead.',
   linkCodeUnavailable:
@@ -234,16 +227,14 @@ export const SYNC_COPY = {
   close: 'Close',
   done: 'Done',
   join: 'Join with a code',
-  joinHint: 'Scan or paste the code shown on your other device.',
   joinAction: 'Link',
   joinButton: 'Join…',
   joinTitle: 'Join with a code',
-  joinDescription:
-    'On your other device, open Settings › Sync › Link a phone or computer. Scan the code it shows, or paste it here.',
+  joinDescription: 'Scan or paste the code from Settings › Sync on your other device.',
   joinScan: 'Scan the code',
   joinCode: 'Link code',
   sharing: 'Sharing with your devices',
-  sharingHint: 'Linked devices on this network sync through this computer.',
+  sharingHint: '',
   linkedWaiting: (name: string) =>
     `Waiting for ${name}. Syncs when this device is on the same Wi-Fi and Zenium is open there.`,
   linkNotACode: 'That is not a Zenium link code.',
@@ -310,8 +301,7 @@ export const ACCOUNT_COPY = {
 /** Settings › Sync › What you sync › Extensions (services pass 16, ID-44): the lead's label, verbatim. */
 export const EXTENSIONS_SCOPE_LABEL = 'Extensions'
 /** The Extensions row's hint (ID-44): the lead's words, verbatim. */
-export const EXTENSIONS_SCOPE_HINT =
-  'Store extensions and whether they are enabled and pinned; unpacked ones stay on this device.'
+export const EXTENSIONS_SCOPE_HINT = ''
 
 /**
  * The one hint of the Addresses and Payment methods rows (services pass 16, ID-45; the lead's
@@ -340,8 +330,7 @@ export const SYNC_SCOPES: ReadonlyArray<{
   { key: 'openTabs', label: 'Open tabs', hint: 'Unpinned tabs arrive unloaded on other devices.' },
   {
     key: 'passwords',
-    label: 'Passwords',
-    hint: 'Saved passwords and passkey records, encrypted with your sync passphrase.'
+    label: 'Passwords'
   },
   // The vault's addresses and payment cards (services pass 16, ID-45; the `address` and
   // `payment-method` records): Chrome's "Addresses and more" and "Payment methods" types, a

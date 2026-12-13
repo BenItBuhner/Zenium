@@ -219,7 +219,7 @@ describe('statusCardText', () => {
   it('counts only the enabled lists and names the bundled snapshot', () => {
     expect(statusCardText(ready, true, null, ago)).toEqual({
       headline: '42 requests blocked since Zenium started',
-      detail: '2 lists, 1,500 filters · Using the lists bundled with this build'
+      detail: '2 lists, 1,500 filters · Built-in lists'
     })
   })
 
