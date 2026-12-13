@@ -108,6 +108,10 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node .github/smoke/bookmarks-cdp.mjs "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" "$env:LOCALAPPDATA\Google\Chrome\User Data" https://zenium-pushed.example/ https://from-the-browser.example/
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Keep in sync – the checksum matches what the browsers wrote themselves
+        env:
+          ZENIUM_REAL_LINK: dry
+        run: npx vitest run src/core/import/__tests__/linkedRealBrowsers.test.ts
       - name: Keep in sync – the browsers' bookmarks come back into Zenium
         env:
           ZENIUM_REAL_LINK: '2'

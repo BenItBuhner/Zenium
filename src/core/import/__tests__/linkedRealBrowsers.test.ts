@@ -13,6 +13,8 @@ import { BrowserState } from '../../state'
 import { ElectronImportHost } from '../../../main/platform/importHost'
 import { ImportService } from '../service'
 import { LinkedBrowsers } from '../linkedBrowsers'
+import { flattenImported, planPull } from '../browserLink'
+import { chromiumChecksums } from '../chromiumBookmarksWriter'
 
 /*
  * Keep in sync against the real Edge and Chrome a Windows runner ships (`import-real-browsers`):
@@ -77,6 +79,26 @@ describe.runIf(phase)('Keep in sync with real browsers', () => {
     )
     expect(sources.length).toBeGreaterThan(0)
 
+    if (phase === 'dry') {
+      // Read only (a person's own computer): what a first sync would bring in, and whether this
+      // build computes the same checksum the browser stamped on its own file.
+      for (const s of sources) {
+        const path = join(s.path, 'Bookmarks')
+        if (!existsSync(path)) {
+          console.log(`${s.browser}: no Bookmarks file`)
+          continue
+        }
+        const data = JSON.parse(readFileSync(path, 'utf8'))
+        const sums = chromiumChecksums(data.roots)
+        const there = flattenImported((await imports.readSourceBookmarks(s)).items)
+        const plan = planPull(there, null, [])
+        console.log(
+          `${s.browser}: ${there.filter((e) => e.url).length} bookmarks, first sync adds ${plan.length}; checksum ${sums.md5 === data.checksum ? 'matches' : `differs (file ${data.checksum}, ours ${sums.md5})`}${data.sync_metadata ? '; account sync on' : ''}`
+        )
+        expect(sums.md5).toBe(data.checksum)
+      }
+      return
+    }
     if (phase === '1') {
       bookmarks.create({ parentId: BOOKMARKS_BAR_ID, title: 'Pushed from Zenium', url: PUSHED })
       for (const s of sources) await linked.link(s.id, true)
