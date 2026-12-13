@@ -79,7 +79,8 @@ export function parseChromiumBookmarks(text: string, now: number = Date.now()): 
   addRoot(ROOT_ORDER[1], { unfiled: true })
   addRoot(ROOT_ORDER[2], {}, 'Mobile bookmarks')
   for (const key of Object.keys(roots)) {
-    if (seen.has(key)) continue
+    // Edge's Workspaces keep their tabs as a bookmark root; they are not the user's bookmarks.
+    if (seen.has(key) || key.startsWith('workspaces')) continue
     const root = record(roots[key])
     if (!root || !Array.isArray(root.children)) continue
     addRoot(key, {}, typeof root.name === 'string' && root.name ? root.name : key)

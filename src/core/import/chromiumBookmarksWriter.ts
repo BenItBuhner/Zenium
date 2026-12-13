@@ -11,7 +11,7 @@ import type { LinkEntry, LinkSlot } from './browserLink'
  *
  * The file's `checksum` (and `checksum_sha256` when present) is recomputed the way
  * `components/bookmarks/browser/bookmark_codec.cc` does: depth first from the bar, other and
- * mobile roots, each folder hashing its id, its title (UTF-16LE) and "folder", each URL its id,
+ * mobile roots (then any root Edge adds, in file order), each folder hashing its id, its title (UTF-16LE) and "folder", each URL its id,
  * title, "url" and the URL.
  */
 
@@ -150,7 +150,11 @@ export function chromiumChecksums(roots: Record<string, ChromiumNode>): {
     utf8('folder')
     for (const child of node.children ?? []) visit(child)
   }
-  for (const key of ['bookmark_bar', 'other', 'synced']) if (roots[key]) visit(roots[key])
+  const standard = ['bookmark_bar', 'other', 'synced']
+  for (const key of standard) if (roots[key]) visit(roots[key])
+  // Edge keeps more roots (`workspaces_v2`) and hashes them after these, in the file's order.
+  for (const [key, root] of Object.entries(roots))
+    if (!standard.includes(key) && root && typeof root === 'object') visit(root)
   const md5 = new Md5()
   let total = 0
   for (const c of chunks) {

@@ -23,8 +23,10 @@ function oracle(roots: Record<string, unknown>): string {
     hash.update('folder', 'utf8')
     for (const c of (n.children as Record<string, unknown>[]) ?? []) visit(c)
   }
-  for (const k of ['bookmark_bar', 'other', 'synced'])
-    if (roots[k]) visit(roots[k] as Record<string, unknown>)
+  const standard = ['bookmark_bar', 'other', 'synced']
+  for (const k of standard) if (roots[k]) visit(roots[k] as Record<string, unknown>)
+  for (const k of Object.keys(roots))
+    if (!standard.includes(k)) visit(roots[k] as Record<string, unknown>)
   return hash.digest('hex')
 }
 
@@ -65,6 +67,22 @@ describe('addToChromiumBookmarks', () => {
     expect(urls).toContain('https://read.test/')
     // Original entries are untouched.
     expect(JSON.stringify(JSON.parse(fixture).roots.other)).toBe(JSON.stringify(data.roots.other))
+  })
+
+  it('hashes Edge’s extra roots after the standard three, and leaves Workspaces out of the bookmarks', () => {
+    const edge = JSON.parse(fixture)
+    edge.roots.workspaces_v2 = {
+      children: [{ id: '90', name: 'Trip plánning', type: 'url', url: 'https://ws.test/' }],
+      id: '89',
+      name: 'Workspaces',
+      type: 'folder'
+    }
+    const result = addToChromiumBookmarks(JSON.stringify(edge), [
+      { path: ['other'], url: 'https://edge-new.test/', title: 'Nové' }
+    ])
+    const data = JSON.parse(result.text)
+    expect(data.checksum).toBe(oracle(data.roots))
+    expect(JSON.stringify(parseChromiumBookmarks(result.text).items)).not.toContain('ws.test')
   })
 
   it('writes nothing when there is nothing new', () => {
