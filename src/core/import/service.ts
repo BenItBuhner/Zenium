@@ -252,6 +252,48 @@ export class ImportService {
   }
 
   // ---------------------------------------------------------------------------
+  // Keep in sync (`linkedBrowsers.ts`): the same readers, run quietly in the background
+  // ---------------------------------------------------------------------------
+
+  /** The source's bookmark tree, read the way an import reads it. */
+  async readSourceBookmarks(source: ImportSource): Promise<ImportedBookmarks> {
+    return (await this.readBookmarks(source)).result
+  }
+
+  /**
+   * Bring in the visits newer than `since`; resolves with the newest visit time read (or
+   * `since` when none was newer), the cursor for the next run.
+   */
+  async pullHistory(source: ImportSource, since: number): Promise<number> {
+    const outcome = emptyOutcome()
+    let newest = since
+    await this.importHistory(
+      source,
+      outcome,
+      (visits) => {
+        const fresh = visits.filter((v) => v.at > since)
+        for (const v of fresh) if (v.at > newest) newest = v.at
+        return fresh
+      },
+      since
+    )
+    return newest
+  }
+
+  /** Bring in new passwords, only while the vault is open (never asks for its passphrase). */
+  async pullPasswords(source: ImportSource): Promise<boolean> {
+    if (!source.kinds.includes('passwords')) return false
+    if (!this.browser.passwords.store.unlocked()) return false
+    await this.importPasswords(source, emptyOutcome(), '')
+    return true
+  }
+
+  /** Whether the source's own data can be read and written by this host (desktop only). */
+  get canLink(): boolean {
+    return this.host !== undefined
+  }
+
+  // ---------------------------------------------------------------------------
   // Browser profiles
   // ---------------------------------------------------------------------------
 
@@ -359,7 +401,12 @@ export class ImportService {
     }
   }
 
-  private async importHistory(source: ImportSource, outcome: ImportKindOutcome): Promise<void> {
+  private async importHistory(
+    source: ImportSource,
+    outcome: ImportKindOutcome,
+    filter?: (visits: ImportedVisits['visits']) => ImportedVisits['visits'],
+    since = 0
+  ): Promise<void> {
     const sink = historyImportSink(this.browser.history)
     if (!sink)
       throw new ImportError('Browsing history cannot be imported on this version of Zenium.')
@@ -369,13 +416,13 @@ export class ImportService {
         read = await this.withDatabase(
           source,
           joinPath(source.path, CHROMIUM_FILES.history),
-          (db) => chromiumHistoryVisits(db, this.now())
+          (db) => chromiumHistoryVisits(db, this.now(), since)
         )
         break
       case 'firefox':
         this.refuseIfRunning(source)
         read = await this.withDatabase(source, joinPath(source.path, FIREFOX_FILES.places), (db) =>
-          firefoxHistoryVisits(db, this.now())
+          firefoxHistoryVisits(db, this.now(), since)
         )
         break
       case 'safari':
@@ -387,6 +434,7 @@ export class ImportService {
         throw new ImportError('This source has no browsing history.')
     }
     outcome.invalid += read.skipped
+    if (filter) read = { ...read, visits: filter(read.visits) }
     const deduped = dedupeVisits(read.visits)
     outcome.duplicates += deduped.duplicates
     if (deduped.visits.length === 0) return

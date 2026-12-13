@@ -13,6 +13,7 @@ on:
       - 'src/core/import/**'
       - 'src/main/platform/importHost.ts'
       - '.github/smoke/seed-real-profile.mjs'
+      - '.github/smoke/bookmarks-cdp.mjs'
       - '.github/workflows/import-real-browsers.yml'
 
 permissions:
@@ -96,6 +97,22 @@ jobs:
              {"browser":"firefox","kind":"cookies","min":3,"includes":"signed-in-docs"},
              {"browser":"firefox","kind":"history","min":3}]
         run: npx vitest run src/core/import/__tests__/realProfiles.test.ts
+      - name: Keep in sync – Zenium writes its bookmark into Edge and Chrome
+        env:
+          ZENIUM_REAL_LINK: '1'
+          ZENIUM_REAL_LINK_DIR: ${{ runner.temp }}\zenium-link
+        run: npx vitest run src/core/import/__tests__/linkedRealBrowsers.test.ts
+      - name: Keep in sync – the real browsers load it and add one of their own
+        run: |
+          node .github/smoke/bookmarks-cdp.mjs "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe" "$env:LOCALAPPDATA\Microsoft\Edge\User Data" https://zenium-pushed.example/ https://from-the-browser.example/
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node .github/smoke/bookmarks-cdp.mjs "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" "$env:LOCALAPPDATA\Google\Chrome\User Data" https://zenium-pushed.example/ https://from-the-browser.example/
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Keep in sync – the browsers' bookmarks come back into Zenium
+        env:
+          ZENIUM_REAL_LINK: '2'
+          ZENIUM_REAL_LINK_DIR: ${{ runner.temp }}\zenium-link
+        run: npx vitest run src/core/import/__tests__/linkedRealBrowsers.test.ts
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

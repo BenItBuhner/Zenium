@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { promises as fs } from 'node:fs'
+import { constants as fsConstants, promises as fs } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, join, resolve, sep } from 'node:path'
 import type {
@@ -219,6 +219,32 @@ export class ElectronImportHost implements ImportHost {
       },
       close: () => db.close()
     }
+  }
+
+  async modifiedAt(path: string): Promise<number | null> {
+    try {
+      return (await fs.stat(path)).mtimeMs
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * Replace a Chromium `Bookmarks` file (Keep in sync's push), and nothing else: any other name
+   * is refused. The text goes to a sibling first and is renamed over the file, so the browser
+   * never reads half a file; the first write leaves the original beside it as a backup.
+   */
+  async replaceBookmarksFile(path: string, text: string): Promise<void> {
+    if (basename(path) !== 'Bookmarks') throw new Error('Only a Bookmarks file can be written.')
+    const backup = `${path}.zenium-backup`
+    try {
+      await fs.copyFile(path, backup, fsConstants.COPYFILE_EXCL)
+    } catch {
+      // Already kept (or nothing to keep).
+    }
+    const temp = `${path}.zenium-tmp`
+    await fs.writeFile(temp, text, 'utf8')
+    await fs.rename(temp, path)
   }
 
   async safeStorageSecret(browser: ChromiumBrowser): Promise<string | null> {
