@@ -1,0 +1,129 @@
+# Head-to-head browser benchmark (bench/compare): Zenium's Windows build against Chrome, Edge,
+# Brave and Firefox on GitHub's Windows runners. Every job runs all five browsers in turns on
+# one machine, so the comparison inside a job is fair; three rounds of each part run on three
+# machines, and the report takes medians across them. The report is the run's artifact.
+name: browser-bench
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: 'Rounds (machines) per part, as a JSON list'
+        default: '[1, 2, 3]'
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'bench/compare/**'
+      - '.github/workflows/browser-bench.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '22.23.4'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npx electron-vite build
+      - name: Package the unpacked build (what the installer puts on disk)
+        run: npx electron-builder --win dir --x64 --publish never
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zenium-win-unpacked
+          path: dist/win-unpacked
+          retention-days: 3
+
+  bench:
+    needs: build
+    name: ${{ matrix.part }} (round ${{ matrix.round }})
+    runs-on: windows-latest
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      matrix:
+        round: ${{ fromJSON(github.event.inputs.rounds || '[1, 2, 3]') }}
+        part: [pageload, suites, system]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zenium-win-unpacked
+          path: dist/win-unpacked
+      - name: Install Brave
+        run: |
+          choco install brave -y --no-progress --ignore-checksums | Select-Object -Last 3
+          $brave = "$env:ProgramFiles\BraveSoftware\Brave-Browser\Application\brave.exe"
+          if (-not (Test-Path $brave)) {
+            Invoke-WebRequest https://laptop-updates.brave.com/latest/winx64 -OutFile brave-setup.exe
+            Start-Process .\brave-setup.exe -ArgumentList '/silent','/install' -Wait
+          }
+          Get-Item $brave | Select-Object -ExpandProperty VersionInfo | Select-Object ProductVersion
+      - name: Skip first-run screens (Edge's welcome flow; nothing else changes)
+        run: |
+          New-Item -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' -Force | Out-Null
+          Set-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Edge' HideFirstRunExperience 1 -Type DWord
+      - name: Make sure the session shows a desktop at a normal size
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .github\smoke\win-session.ps1 -Action dismiss-oobe
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop } catch { "resolution unchanged: $_" }
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+      - name: Machine
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, NumberOfLogicalProcessors | Format-List
+          Get-CimInstance Win32_VideoController | Select-Object Name | Format-List
+      - name: Run
+        timeout-minutes: 190
+        run: |
+          $tests = @{ pageload = 'seed,pageload'; suites = 'seed,suites'; system = 'seed,startup,memory' }['${{ matrix.part }}']
+          node bench/compare/run.mjs --tests $tests --round ${{ matrix.round }} --out "results\${{ matrix.part }}-${{ matrix.round }}.json"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-${{ matrix.part }}-${{ matrix.round }}
+          path: results
+
+  report:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bench-*
+          path: results
+          merge-multiple: true
+      - run: node bench/compare/report.mjs results > results/REPORT.md && cat results/REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-bench-report
+          path: results
