@@ -79,9 +79,10 @@ export interface GhosteryCacheTarget extends GhosteryCachePaths {
  * The cache's on-disk layout, recorded in the metadata; a bump means every cache written before
  * it misses once and is recompiled. 2: the metadata carries the files' digests (W8-P1b). 3: the
  * document filters' serialised form is a fourth file, `documents.bin`, named in the metadata
- * beside the other two (seed #45).
+ * beside the other two (seed #45). 4: `documents.bin` is the binary form, the host index included
+ * (`DOCUMENT_FILTERS_FORMAT` 2), so a start no longer sorts it.
  */
-export const GHOSTERY_CACHE_FORMAT = 3
+export const GHOSTERY_CACHE_FORMAT = 4
 
 /** One cached file as the metadata names it: its byte length and the SHA-1 of its bytes. */
 export interface GhosteryCacheDigest {

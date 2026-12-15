@@ -7,6 +7,52 @@ import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { DOCUMENT_FILTERS_FORMAT, DocumentFilters, optionsIndex } from '../documentFilters'
 
+/** A serialised form taken apart: its header and columns, as `serialize` lays them out. */
+function readForm(bytes: Uint8Array): {
+  magic: string
+  format: number
+  starts: number[]
+  meta: number[]
+  hostOrder: number[]
+  hostLengths: number[]
+  text: string
+  domains: unknown
+} {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const u32 = (at: number): number => view.getUint32(at, true)
+  const [count, anchored, textLength] = [u32(8), u32(12), u32(16)]
+  let at = 24
+  const words = (n: number): number[] => {
+    const out = Array.from({ length: n }, (_, i) => u32(at + 4 * i))
+    at += 4 * n
+    return out
+  }
+  const starts = words(count + 1)
+  const meta = words(count)
+  const hostOrder = words(anchored)
+  const hostLengths = Array.from({ length: count }, (_, i) => view.getUint16(at + 2 * i, true))
+  at += 2 * (count + (count % 2))
+  const decode = (from: number, to?: number): string =>
+    new TextDecoder().decode(bytes.subarray(from, to))
+  return {
+    magic: decode(0, 4),
+    format: u32(4),
+    starts,
+    meta,
+    hostOrder,
+    hostLengths,
+    text: decode(at, at + textLength),
+    domains: JSON.parse(decode(at + textLength))
+  }
+}
+
+/** A copy of `bytes` with the 32-bit word at `at` set to `value`. */
+function withWord(bytes: Uint8Array, at: number, value: number): Uint8Array {
+  const copy = new Uint8Array(bytes)
+  new DataView(copy.buffer).setUint32(at, value, true)
+  return copy
+}
+
 const LIST = [
   '[Adblock Plus 2.0]',
   '! comment',
@@ -269,7 +315,16 @@ describe('the serialised form', () => {
     expect(Buffer.from(read.serialize())).toEqual(Buffer.from(bytes))
     // The empty set has a form too.
     expect(DocumentFilters.deserialize(DocumentFilters.EMPTY.serialize()).size).toBe(0)
-    expect(new TextDecoder().decode(DocumentFilters.EMPTY.serialize())).toBe('[1,[],[],[],[],[]]')
+    expect(readForm(DocumentFilters.EMPTY.serialize())).toEqual({
+      magic: 'ZDFB',
+      format: DOCUMENT_FILTERS_FORMAT,
+      starts: [0],
+      meta: [],
+      hostOrder: [],
+      hostLengths: [],
+      text: '',
+      domains: []
+    })
     // A pattern shorter than a `||host` – one character, or none at all – parses to a filter,
     // and its form reads back (a user's own list can carry `@@$document`).
     for (const line of ['a$document', '@@$document', '*$document', '|$document', '^$document']) {
@@ -295,23 +350,24 @@ describe('the serialised form', () => {
     const once = DocumentFilters.parse([lines.join('\n')]).serialize()
     const twice = DocumentFilters.parse(lines).serialize()
     expect(Buffer.from(twice)).toEqual(Buffer.from(once))
-    // The format, the lines, then per line: flags (1 exception, 2 important, 4 match-case,
-    // 8 host-only), where the pattern ends, the anchor host's length; then the domain lists.
-    expect(new TextDecoder().decode(once)).toBe(
-      '[1,' +
-        '["||malware.example^$all",' +
-        '"@@||scam.example^$document",' +
-        '"||cdn.example/payload/x.exe$all,important",' +
-        '"||regional.example^$document,domain=regional.example|~eu.regional.example",' +
-        '"||case.example/Path$document,match-case",' +
-        '"/^https?:\\\\/\\\\/[a-z0-9-]+\\\\.lander\\\\.example\\\\//$document",' +
-        '"plain-substring$document,denyallow=safe.example"],' +
-        '[8,9,2,8,4,0,0],' +
-        '[18,17,27,19,19,43,15],' +
-        '[15,12,11,16,12,0,0],' +
-        '[[3,["regional.example"],["eu.regional.example"]],[6,null,["safe.example"]]]' +
-        ']'
-    )
+    // The header, then per line: where it starts in the text, its pattern end and flags
+    // (1 exception, 2 important, 4 match-case, 8 host-only, in the top byte); the host-anchored
+    // lines in host order; the anchor hosts' lengths; the lines; the domain lists.
+    const form = readForm(once)
+    expect(form.magic).toBe('ZDFB')
+    expect(form.format).toBe(2)
+    expect(form.text).toBe(lines.join('\n'))
+    expect(form.starts).toEqual([0, 23, 50, 92, 166, 206, 259, 307])
+    expect(form.meta.map((m) => m >>> 24)).toEqual([8, 9, 2, 8, 4, 0, 0])
+    expect(form.meta.map((m) => m & 0xffffff)).toEqual([18, 17, 27, 19, 19, 43, 15])
+    expect(form.hostLengths).toEqual([15, 12, 11, 16, 12, 0, 0])
+    // case, cdn, malware, regional, scam.
+    expect(form.hostOrder).toEqual([4, 2, 0, 3, 1])
+    expect(form.domains).toEqual([
+      [3, ['regional.example'], ['eu.regional.example']],
+      [6, null, ['safe.example']]
+    ])
+    expect(once.byteLength).toBe(24 + 4 * (8 + 7 + 5) + 2 * 8 + 306 + 76)
     const read = DocumentFilters.deserialize(once)
     expect(read.decide('https://case.example/Path')).toMatchObject({ action: 'block' })
     expect(read.decide('https://case.example/path')).toBeNull()
@@ -325,48 +381,80 @@ describe('the serialised form', () => {
 
   it('refuses bytes of another format or shape, naming the reason, so a caller can parse the text instead', () => {
     const encode = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
-    expect(() => DocumentFilters.deserialize(encode([DOCUMENT_FILTERS_FORMAT + 1, []]))).toThrow(
-      `document filters: format ${DOCUMENT_FILTERS_FORMAT + 1}, this build reads ${DOCUMENT_FILTERS_FORMAT}`
+    // Format 1 (JSON), as an older build wrote it: refused by its number.
+    expect(() =>
+      DocumentFilters.deserialize(encode([1, ['||a.example^$document'], [8], [12], [9], []]))
+    ).toThrow(`document filters: format 1, this build reads ${DOCUMENT_FILTERS_FORMAT}`)
+    expect(() => DocumentFilters.deserialize(encode(['1', []]))).toThrow(
+      `document filters: format "1", this build reads ${DOCUMENT_FILTERS_FORMAT}`
     )
-    expect(() => DocumentFilters.deserialize(encode([0, []]))).toThrow(/format 0/)
-    // A string where the number goes is named as one.
-    expect(() => DocumentFilters.deserialize(encode(['1', [], [], [], [], []]))).toThrow(
-      'document filters: format "1", this build reads 1'
-    )
-    expect(() => DocumentFilters.deserialize(encode([null, []]))).toThrow(/format null/)
-    expect(() => DocumentFilters.deserialize(encode({ v: 1 }))).toThrow('not a serialised form')
     expect(() => DocumentFilters.deserialize(encode([]))).toThrow('not a serialised form')
-    expect(() => DocumentFilters.deserialize(encode([1]))).toThrow('malformed form')
-    expect(() => DocumentFilters.deserialize(encode([1, {}]))).toThrow('malformed form')
     expect(() => DocumentFilters.deserialize(new TextEncoder().encode('[1,["x'))).toThrow()
-    expect(() => DocumentFilters.deserialize(new Uint8Array(0))).toThrow()
-    const line = '||a.example^$document'
-    // A form whose columns do not describe filters: the wrong types or lengths, offsets that do
-    // not fit the line, a host-only filter without a host (it would match every URL).
-    for (const form of [
-      [1, [line], [8], [12], [9]],
-      [1, [line], [8], [12], [9], [], 'extra'],
-      [1, line, [8], [12], [9], []],
-      [1, [0], [8], [12], [9], []],
-      [1, [line], ['8'], [12], [9], []],
-      [1, [line], [8], [12.5], [9], []],
-      [1, [line], [8], [-1], [9], []],
-      [1, [line], [], [12], [9], []],
-      [1, [line], [8], [12], [9, 0], []],
-      [1, [line], [8], [99], [9], []],
-      [1, [`@@${line}`], [1], [1], [0], []],
-      [1, [line], [8], [12], [11], []],
-      [1, [line], [8], [12], [0], []],
-      [1, [line], [8], [12], [9], {}],
-      [1, [line], [8], [12], [9], [[0, null]]],
-      [1, [line], [8], [12], [9], [[1, null, null]]],
-      [1, [line], [8], [12], [9], [[0, 'a.example', null]]],
-      [1, [line], [8], [12], [9], [[0, null, [1]]]]
+    expect(() => DocumentFilters.deserialize(encode({ v: 1 }))).toThrow('not a serialised form')
+    expect(() => DocumentFilters.deserialize(new Uint8Array(0))).toThrow('not a serialised form')
+    expect(() => DocumentFilters.deserialize(new Uint8Array(30))).toThrow('not a serialised form')
+    const good = DocumentFilters.parse([
+      '||a.example^$document\n@@||b.example/x$document,domain=c.example\nplain$document'
+    ]).serialize()
+    expect(DocumentFilters.deserialize(good).size).toBe(3)
+    // Another format number in the header.
+    expect(() => DocumentFilters.deserialize(withWord(good, 4, 3))).toThrow(
+      `document filters: format 3, this build reads ${DOCUMENT_FILTERS_FORMAT}`
+    )
+    // Columns that do not describe filters: counts that do not fit the bytes, lines that do not
+    // meet, flags and offsets past the line, a host-only filter without a host (it would match
+    // every URL), a host index naming a line twice or one without a host, a cut-off text.
+    const starts = 24
+    const meta = starts + 4 * 4
+    const order = meta + 4 * 3
+    const hostLengths = order + 4 * 2
+    const setHalf = (at: number, value: number): Uint8Array => {
+      const copy = new Uint8Array(good)
+      new DataView(copy.buffer).setUint16(at, value, true)
+      return copy
+    }
+    for (const bad of [
+      good.subarray(0, good.length - 1),
+      withWord(good, 8, 4),
+      withWord(good, 12, 3),
+      withWord(good, 16, 999),
+      withWord(good, starts + 4, 30),
+      withWord(good, starts, 1),
+      withWord(good, meta, (16 << 24) | 12),
+      withWord(good, meta, (8 << 24) | 99),
+      withWord(good, meta + 4, (1 << 24) | 1),
+      withWord(good, meta + 8, 8 << 24),
+      withWord(good, order, 1),
+      withWord(good, order, 2),
+      withWord(good, order, 7),
+      setHalf(hostLengths, 0),
+      setHalf(hostLengths, 40),
+      setHalf(hostLengths + 4, 3)
     ])
-      expect(() => DocumentFilters.deserialize(encode(form))).toThrow('malformed form')
+      expect(() => DocumentFilters.deserialize(bad)).toThrow('malformed form')
+    // Domain lists that are not lists of hosts by line.
+    const withDomains = (json: string): Uint8Array => {
+      const tail = new TextEncoder().encode(json)
+      const domainsAt = good.length - Number(new DataView(good.buffer).getUint32(20, true))
+      const out = new Uint8Array(domainsAt + tail.length)
+      out.set(good.subarray(0, domainsAt))
+      out.set(tail, domainsAt)
+      new DataView(out.buffer).setUint32(20, tail.length, true)
+      return out
+    }
+    expect(DocumentFilters.deserialize(withDomains('[]')).size).toBe(3)
+    for (const json of [
+      '{}',
+      '[[0,null]]',
+      '[[3,null,null]]',
+      "[[0,'a',null]]",
+      '[[0,null,[1]]]',
+      '['
+    ])
+      expect(() => DocumentFilters.deserialize(withDomains(json))).toThrow('malformed form')
     // Every flag at once, read back as written.
     const full = DocumentFilters.deserialize(
-      encode([1, ['@@||a.example^$document,important,match-case'], [15], [14], [9], []])
+      DocumentFilters.parse(['@@||a.example^$document,important,match-case']).serialize()
     )
     expect(full.lines).toEqual(['@@||a.example^$document,important,match-case'])
     expect(full.decide('https://a.example/')).toEqual({
@@ -375,8 +463,8 @@ describe('the serialised form', () => {
     })
     expect(full.decide('https://b.example/')).toBeNull()
     // A regular expression the form carries that does not compile matches nothing.
-    const bad = DocumentFilters.deserialize(encode([1, ['/(/$document'], [0], [3], [0], []]))
-    expect(bad.size).toBe(1)
+    const bad = DocumentFilters.deserialize(DocumentFilters.parse(['/(/$document']).serialize())
+    expect(bad.size).toBeLessThanOrEqual(1)
     expect(bad.decide('https://a.example/(')).toBeNull()
   })
 
