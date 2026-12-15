@@ -1,5 +1,5 @@
 import { app, net, shell } from 'electron'
-import { autoUpdater, type ProgressInfo } from 'electron-updater'
+import type { AppUpdater, ProgressInfo } from 'electron-updater'
 import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -44,6 +44,17 @@ import {
   relaunchArgs,
   type InstallProbeFs
 } from './updateInstall'
+
+let loadedUpdater: AppUpdater | null = null
+/**
+ * electron-updater, loaded the first time an update is checked for or installed: requiring it
+ * costs some 30 ms of the main process at launch, when nothing needs it yet.
+ */
+function updater(): AppUpdater {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  loadedUpdater ??= (require('electron-updater') as typeof import('electron-updater')).autoUpdater
+  return loadedUpdater
+}
 
 const execFileAsync = promisify(execFile)
 
@@ -310,12 +321,12 @@ export class ElectronUpdateHost implements UpdateHost {
       const onError = (error: Error): void => {
         failure = error
       }
-      autoUpdater.on('error', onError)
+      updater().on('error', onError)
       let installed = false
       try {
-        installed = (autoUpdater as unknown as InstallingUpdater).install(silent, forceRun)
+        installed = (updater() as unknown as InstallingUpdater).install(silent, forceRun)
       } finally {
-        autoUpdater.removeListener('error', onError)
+        updater().removeListener('error', onError)
       }
       if (installed) {
         resolve()
@@ -351,24 +362,24 @@ export class ElectronUpdateHost implements UpdateHost {
     try {
       if (!this.configured) {
         // Every failure is also rejected to the caller; without a listener the emitter would throw.
-        autoUpdater.on('error', (error: Error) => console.warn('[zen] updater:', error.message))
-        autoUpdater.autoDownload = false
-        autoUpdater.autoRunAppAfterInstall = true
+        updater().on('error', (error: Error) => console.warn('[zen] updater:', error.message))
+        updater().autoDownload = false
+        updater().autoRunAppAfterInstall = true
         // A staged NSIS update installs silently when the user quits anyway. The AppImage and
         // deb installs are this host's own (above); electron-updater's quit-time versions would
         // spawn the new AppImage mid-quit or surface a password prompt out of nowhere.
-        autoUpdater.autoInstallOnAppQuit = this.resolvedTarget.kind === 'nsis'
-        autoUpdater.allowPrerelease = true
-        autoUpdater.allowDowngrade = false
+        updater().autoInstallOnAppQuit = this.resolvedTarget.kind === 'nsis'
+        updater().allowPrerelease = true
+        updater().allowDowngrade = false
         this.configured = true
       }
-      autoUpdater.setFeedURL({
+      updater().setFeedURL({
         provider: 'generic',
         url: downloadPrefixFor(UPDATE_REPOSITORY, release.tag, this.override).replace(/\/$/, ''),
         channel,
         useMultipleRangeRequest: false
       })
-      const result = await autoUpdater.checkForUpdates()
+      const result = await updater().checkForUpdates()
       const found = result?.updateInfo.version
       if (!found)
         throw new Error('this build cannot update itself (updater inactive); use the release page')
@@ -376,19 +387,19 @@ export class ElectronUpdateHost implements UpdateHost {
         throw new Error(`release ${release.tag} publishes update info for ${found}`)
       if (!result.isUpdateAvailable)
         throw new Error(`the updater considers ${found} not newer than ${app.getVersion()}`)
-      autoUpdater.on('download-progress', onDownloadProgress)
+      updater().on('download-progress', onDownloadProgress)
       const token = result.cancellationToken
       this.abort = new AbortController()
       this.abort.signal.addEventListener('abort', () => token?.cancel(), { once: true })
       try {
-        const files = await autoUpdater.downloadUpdate(token ?? undefined)
+        const files = await updater().downloadUpdate(token ?? undefined)
         this.staged = files.find((file) => existsSync(file)) ?? null
       } catch (error) {
         if (this.abort.signal.aborted) throw abortError()
         throw error
       }
     } finally {
-      autoUpdater.removeListener('download-progress', onDownloadProgress)
+      updater().removeListener('download-progress', onDownloadProgress)
       this.abort = null
       this.inPlaceActive = false
     }
@@ -486,7 +497,7 @@ interface InstallingUpdater {
 
 /** Reset the one-shot flag, so the next Restart to update is a real attempt. */
 function resetUpdaterInstallFlag(): void {
-  ;(autoUpdater as unknown as InstallingUpdater).quitAndInstallCalled = false
+  ;(updater() as unknown as InstallingUpdater).quitAndInstallCalled = false
 }
 
 /** Rename, or copy and remove when the two paths are on different file systems. */

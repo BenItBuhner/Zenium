@@ -53,12 +53,18 @@ interface DocumentFilter {
 }
 
 /**
- * The serialised form's format number, the first element of the JSON array
- * {@link DocumentFilters.serialize} writes. Bumped when the form's shape changes, so a blob an
- * older build wrote is refused by {@link DocumentFilters.deserialize} (the caller then parses
- * the text) rather than read wrong.
+ * The serialised form's format number, in its header ({@link DocumentFilters.serialize}).
+ * Bumped when the form's shape changes, so a blob an older build wrote is refused by
+ * {@link DocumentFilters.deserialize} (the caller then parses the text) rather than read wrong.
+ * 1: JSON, the lines and their columns; read back, the host index was sorted again on every
+ * start (some 200 ms of the main process for the default lists). 2: binary, the index included.
  */
-export const DOCUMENT_FILTERS_FORMAT = 1
+export const DOCUMENT_FILTERS_FORMAT = 2
+
+/** The first four bytes of a binary serialised form: `ZDFB`. */
+const FORM_MAGIC = 0x4246445a
+/** Header: magic, format, filter count, host-anchored count, text bytes, domain-list bytes. */
+const FORM_HEADER = 24
 
 /** The flag bits of a serialised filter. */
 const FLAG_EXCEPTION = 1
@@ -220,36 +226,21 @@ function parseLine(raw: string): DocumentFilter | null {
 }
 
 /**
- * The serialised form: the format number, then the filters column by column – every accepted
- * line, and per line its flag bits, where its pattern ends and how long the hostname its `||`
- * anchors to is (0 when none) – and, for the few filters with `$domain=`-style options, their
- * lists by the filter's index. A line is written once; the pattern and the host are read back
- * out of it by those offsets, so the form is about the size of the lines and decodes as fast as
- * JSON does, and the same filters always give the same bytes.
+ * The serialised form, little-endian like every machine Zenium runs on (a cache never moves
+ * between machines): the {@link FORM_HEADER}, then the 32-bit columns – where each line starts
+ * in the text (one more than there are lines), per line its pattern end and flag bits, the
+ * host-anchored lines in host order – then the 16-bit column of anchor host lengths (padded to
+ * four bytes), then every line in UTF-8 joined by newlines, then the few `$domain=`-style
+ * option lists as JSON (`[index, domains, excludedDomains]`). Reading it back copies the
+ * columns and decodes the text; nothing is parsed or sorted. The same filters always give the
+ * same bytes.
  */
-type SerialisedForm = [
-  format: number,
-  lines: string[],
-  flags: number[],
-  patternEnds: number[],
-  hostLengths: number[],
-  domainOptions: SerialisedDomains[]
-]
 type SerialisedDomains = [index: number, domains: string[] | null, excludedDomains: string[] | null]
 
 function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 }
 
-function isColumn<T>(
-  value: unknown,
-  length: number,
-  ok: (entry: unknown) => entry is T
-): value is T[] {
-  return Array.isArray(value) && value.length === length && value.every(ok)
-}
-
-const isString = (value: unknown): value is string => typeof value === 'string'
 const isIndex = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
 
@@ -354,6 +345,18 @@ class Collector {
   }
 }
 
+/** What a {@link DocumentFilters} is built from: a parse's collection or a serialised form. */
+interface Packed {
+  all: string
+  starts: Uint32Array
+  meta: Uint32Array
+  hostLengths: Uint16Array
+  /** The host index, when the form carries it; sorted from the lines otherwise. */
+  hostOrder: Uint32Array | null
+  domains: Map<number, [string[] | null, string[] | null]>
+  tests: Map<number, UrlPredicate>
+}
+
 /**
  * The filters of the enabled lists that apply to top-level documents (see the module comment).
  *
@@ -390,22 +393,37 @@ export class DocumentFilters {
   /** Compiled pattern predicates, by line. */
   private readonly tests: Map<number, UrlPredicate>
 
-  static readonly EMPTY: DocumentFilters = new DocumentFilters(new Collector())
+  static readonly EMPTY: DocumentFilters = DocumentFilters.collected(new Collector())
 
-  private constructor(c: Collector, hostOrder?: Uint32Array) {
+  /** The packed form of what a parse collected; the host index is sorted here. */
+  private static collected(c: Collector): DocumentFilters {
     const count = c.lines.length
-    this.all = c.lines.join('\n')
-    this.starts = new Uint32Array(count + 1)
+    const starts = new Uint32Array(count + 1)
     let at = 0
     for (let i = 0; i < count; i++) {
-      this.starts[i] = at
+      starts[i] = at
       at += (c.lines[i] ?? '').length + 1
     }
-    this.starts[count] = at
-    this.meta = Uint32Array.from(c.meta)
-    this.hostLengths = Uint16Array.from(c.hostLengths)
-    this.domains = c.domains
-    this.tests = c.tests
+    starts[count] = at
+    return new DocumentFilters({
+      all: c.lines.join('\n'),
+      starts,
+      meta: Uint32Array.from(c.meta),
+      hostLengths: Uint16Array.from(c.hostLengths),
+      hostOrder: null,
+      domains: c.domains,
+      tests: c.tests
+    })
+  }
+
+  private constructor(p: Packed) {
+    const count = p.meta.length
+    this.all = p.all
+    this.starts = p.starts
+    this.meta = p.meta
+    this.hostLengths = p.hostLengths
+    this.domains = p.domains
+    this.tests = p.tests
     this.restKeys = new Uint16Array(count)
     let anchored = 0
     for (let i = 0; i < count; i++) {
@@ -417,9 +435,9 @@ export class DocumentFilters {
       this.restKeys[i] = restKeyOf(this.all.charCodeAt(from), this.all.charCodeAt(from + 1))
     }
     this.patterns = new Uint32Array(count - anchored)
-    for (let i = 0, p = 0; i < count; i++) if (this.hostLengths[i] === 0) this.patterns[p++] = i
-    if (hostOrder) {
-      this.hostOrder = hostOrder
+    for (let i = 0, k = 0; i < count; i++) if (this.hostLengths[i] === 0) this.patterns[k++] = i
+    if (p.hostOrder) {
+      this.hostOrder = p.hostOrder
     } else {
       const keys: string[] = []
       const order: number[] = []
@@ -555,70 +573,134 @@ export class DocumentFilters {
   }
 
   /**
-   * The accepted filters as bytes (UTF-8 JSON, the {@link SerialisedForm}: the format number,
-   * then the filters column by column in line order), for {@link deserialize}. The same lines
-   * give the same bytes, so a digest can name the result; a parse and the form it was read back
-   * from write the same bytes.
+   * The accepted filters as bytes (the binary form described at {@link FORM_HEADER}'s layout
+   * note, `SerialisedDomains`), for {@link deserialize}. The same lines give the same bytes, so
+   * a digest can name the result; a parse and the form it was read back from write the same
+   * bytes.
    */
   serialize(): Uint8Array {
-    const form: SerialisedForm = [DOCUMENT_FILTERS_FORMAT, [], [], [], [], []]
-    for (let i = 0; i < this.size; i++) {
-      form[1].push(this.lineAt(i))
-      form[2].push(this.flags(i))
-      form[3].push(this.patternEnd(i))
-      form[4].push(this.hostLengths[i] ?? 0)
-      const options = this.domains.get(i)
-      if (options) form[5].push([i, options[0], options[1]])
+    const count = this.size
+    const anchored = this.hostOrder.length
+    const encoder = new TextEncoder()
+    const text = encoder.encode(this.all)
+    const entries: SerialisedDomains[] = [...this.domains.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([i, [domains, excluded]]) => [i, domains, excluded])
+    const domains = encoder.encode(JSON.stringify(entries))
+    const words = 2 * count + 1 + anchored
+    const halves = count + (count % 2)
+    const size = FORM_HEADER + 4 * words + 2 * halves + text.length + domains.length
+    const out = new Uint8Array(size)
+    const view = new DataView(out.buffer)
+    ;[FORM_MAGIC, DOCUMENT_FILTERS_FORMAT, count, anchored, text.length, domains.length].forEach(
+      (v, k) => view.setUint32(4 * k, v, true)
+    )
+    let at = FORM_HEADER
+    for (const column of [this.starts, this.meta, this.hostOrder]) {
+      for (let i = 0; i < column.length; i++) view.setUint32(at + 4 * i, column[i] ?? 0, true)
+      at += 4 * column.length
     }
-    return new TextEncoder().encode(JSON.stringify(form))
+    for (let i = 0; i < count; i++) view.setUint16(at + 2 * i, this.hostLengths[i] ?? 0, true)
+    at += 2 * halves
+    out.set(text, at)
+    out.set(domains, at + text.length)
+    return out
   }
 
   /**
-   * The filters {@link serialize} wrote, read back without parsing a line: the same lines in
-   * the same order, deciding the same. Throws on bytes that are not a serialised form, on
-   * another {@link DOCUMENT_FILTERS_FORMAT} (a blob another build wrote), and on a form whose
-   * columns do not describe filters: the caller falls back to {@link parse} of the text it
-   * keeps beside the bytes.
+   * The filters {@link serialize} wrote, read back without parsing a line or sorting the host
+   * index: the same lines in the same order, deciding the same. Throws on bytes that are not a
+   * serialised form, on another {@link DOCUMENT_FILTERS_FORMAT} (a blob another build wrote,
+   * format 1's JSON included), and on a form whose columns do not describe filters: the caller
+   * falls back to {@link parse} of the text it keeps beside the bytes.
    */
   static deserialize(bytes: Uint8Array): DocumentFilters {
-    const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes))
-    if (!Array.isArray(parsed) || parsed.length === 0)
-      throw new Error('document filters: not a serialised form')
-    if (parsed[0] !== DOCUMENT_FILTERS_FORMAT)
-      // JSON, so a string `"1"` shows as one and is not mistaken for this build's number.
-      throw new Error(
-        `document filters: format ${JSON.stringify(parsed[0])}, this build reads ${DOCUMENT_FILTERS_FORMAT}`
+    const refuse = (format: unknown): Error =>
+      new Error(
+        `document filters: format ${JSON.stringify(format)}, this build reads ${DOCUMENT_FILTERS_FORMAT}`
       )
+    if (bytes[0] === 0x5b) {
+      // Format 1 was a JSON array headed by its format number.
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes))
+      if (!Array.isArray(parsed) || parsed.length === 0)
+        throw new Error('document filters: not a serialised form')
+      throw refuse(parsed[0])
+    }
+    if (bytes.length < FORM_HEADER) throw new Error('document filters: not a serialised form')
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    const header = (k: number): number => view.getUint32(4 * k, true)
+    if (header(0) !== FORM_MAGIC) throw new Error('document filters: not a serialised form')
+    if (header(1) !== DOCUMENT_FILTERS_FORMAT) throw refuse(header(1))
     const malformed = (): Error => new Error('document filters: malformed form')
-    const [, lines, flags, patternEnds, hostLengths, domainOptions] = parsed as unknown[]
-    if (parsed.length !== 6 || !Array.isArray(lines) || !lines.every(isString)) throw malformed()
-    const count = lines.length
-    if (
-      !isColumn(flags, count, isIndex) ||
-      !isColumn(patternEnds, count, isIndex) ||
-      !isColumn(hostLengths, count, isIndex)
-    )
+    const [count, anchored, textLength, domainsLength] = [
+      header(2),
+      header(3),
+      header(4),
+      header(5)
+    ]
+    const halves = count + (count % 2)
+    const words = 2 * count + 1 + anchored
+    if (bytes.length !== FORM_HEADER + 4 * words + 2 * halves + textLength + domainsLength)
       throw malformed()
-    const domains = domainsOf(domainOptions, count)
-    if (!domains) throw malformed()
-    const c = new Collector()
-    for (let index = 0; index < count; index++) {
-      const line = lines[index] ?? ''
-      const flag = flags[index] ?? 0
-      const patternEnd = patternEnds[index] ?? 0
-      const hostLength = hostLengths[index] ?? 0
+    // Copies, not views: the bytes can go once they are read.
+    const column32 = (at: number, n: number): Uint32Array =>
+      new Uint32Array(bytes.buffer.slice(bytes.byteOffset + at, bytes.byteOffset + at + 4 * n))
+    let at = FORM_HEADER
+    const starts = column32(at, count + 1)
+    const meta = column32((at += 4 * (count + 1)), count)
+    const hostOrder = column32((at += 4 * count), anchored)
+    at += 4 * anchored
+    const hostLengths = new Uint16Array(
+      bytes.buffer.slice(bytes.byteOffset + at, bytes.byteOffset + at + 2 * count)
+    )
+    at += 2 * halves
+    let all: string
+    let entries: unknown
+    try {
+      const decoder = new TextDecoder('utf-8', { fatal: true })
+      all = decoder.decode(bytes.subarray(at, at + textLength))
+      entries = JSON.parse(decoder.decode(bytes.subarray(at + textLength)))
+    } catch {
+      throw malformed()
+    }
+    // The columns must describe filters: lines that end where the next starts, with no newline
+    // inside; flags and offsets that fit the line; a host index of distinct anchored lines.
+    if (starts[0] !== 0 || starts[count] !== (count === 0 ? 0 : all.length + 1)) throw malformed()
+    let newlines = 0
+    for (let k = all.indexOf('\n'); k !== -1; k = all.indexOf('\n', k + 1)) newlines++
+    if (newlines !== Math.max(0, count - 1)) throw malformed()
+    let hosts = 0
+    for (let i = 0; i < count; i++) {
+      const from = starts[i] ?? 0
+      const length = (starts[i + 1] ?? 0) - from - 1
+      if (length < 0 || (i < count - 1 && all.charCodeAt(from + length) !== 10)) throw malformed()
+      const flag = (meta[i] ?? 0) >>> 24
+      const patternEnd = (meta[i] ?? 0) & MAX_PATTERN_END
+      const hostLength = hostLengths[i] ?? 0
       const start = (flag & FLAG_EXCEPTION) !== 0 ? 2 : 0
-      if (flag > 15 || patternEnd < start || patternEnd > line.length) throw malformed()
+      if (flag > 15 || patternEnd < start || patternEnd > length) throw malformed()
       // A host sits after the `||`; a pattern without one may be as short as `a`, `*` or nothing.
       if (hostLength !== 0 && 2 + hostLength > patternEnd - start) throw malformed()
       if ((flag & FLAG_HOST_ONLY) !== 0 && hostLength === 0) throw malformed()
-      const options = domains.get(index)
-      if (
-        !c.add(line, flag, patternEnd, hostLength, options?.[0] ?? null, options?.[1] ?? null, null)
-      )
-        throw malformed()
+      if (hostLength !== 0) hosts++
     }
-    return new DocumentFilters(c)
+    if (hosts !== anchored) throw malformed()
+    const seen = new Uint8Array(count)
+    for (const i of hostOrder) {
+      if (i >= count || hostLengths[i] === 0 || seen[i]) throw malformed()
+      seen[i] = 1
+    }
+    const domains = domainsOf(entries, count)
+    if (!domains) throw malformed()
+    return new DocumentFilters({
+      all,
+      starts,
+      meta,
+      hostLengths,
+      hostOrder,
+      domains,
+      tests: new Map()
+    })
   }
 
   /** Parse the document-level filters out of filter-list text (one or more lists). */
@@ -663,7 +745,7 @@ export class DocumentFilters {
         )
       }
     }
-    return new DocumentFilters(c)
+    return DocumentFilters.collected(c)
   }
 
   get size(): number {
