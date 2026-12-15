@@ -137,9 +137,11 @@ out.push('', '## Page loads (geometric mean over sites, ms, lower is better)', '
 out.push(
   head([
     'Browser',
+    'Cold first byte',
     'Cold FCP',
     'Cold LCP',
     'Cold load',
+    'Warm first byte',
     'Warm FCP',
     'Warm LCP',
     'Warm load',
@@ -149,7 +151,7 @@ out.push(
 for (const b of browsers) {
   const o = pageload.overall[b]
   out.push(
-    `| ${NAMES[b]} | ${fmt(o.cold.fcp.geomean)} | ${fmt(o.cold.lcp.geomean)} | ${fmt(o.cold.load.geomean)} | ${fmt(o.warm.fcp.geomean)} | ${fmt(o.warm.lcp.geomean)} | ${fmt(o.warm.load.geomean)} | ${wins[b]} sites |`
+    `| ${NAMES[b]} | ${fmt(o.cold.ttfb.geomean)} | ${fmt(o.cold.fcp.geomean)} | ${fmt(o.cold.lcp.geomean)} | ${fmt(o.cold.load.geomean)} | ${fmt(o.warm.ttfb.geomean)} | ${fmt(o.warm.fcp.geomean)} | ${fmt(o.warm.lcp.geomean)} | ${fmt(o.warm.load.geomean)} | ${wins[b]} sites |`
   )
 }
 out.push(

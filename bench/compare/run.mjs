@@ -106,6 +106,12 @@ const PAGE_METRICS = `(async () => {
   return {
     url: location.href,
     ttfb: r(nav?.responseStart),
+    // Where the wait before the first byte went: redirects, DNS, connecting, the request itself.
+    proto: nav?.nextHopProtocol || null,
+    redirect: nav ? Math.round(nav.redirectEnd - nav.redirectStart) : null,
+    dns: nav ? Math.round(nav.domainLookupEnd - nav.domainLookupStart) : null,
+    connect: nav ? Math.round(nav.connectEnd - nav.connectStart) : null,
+    requestStart: r(nav?.requestStart),
     fcp: r(paint['first-contentful-paint']),
     lcp: r(lcp),
     dcl: r(nav?.domContentLoadedEventEnd),

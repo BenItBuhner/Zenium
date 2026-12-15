@@ -85,10 +85,16 @@ export function listProcesses() {
  * now has would otherwise look like one of its children.
  */
 export function browserTree(procs, { rootPid, marker, exe }) {
-  const folders = exe ? [dirname(exe).toLowerCase()] : []
-  // Linux: the binary may be a wrapper script that execs the real one from another folder.
+  // Windows: the browser's install folder. Linux: the folder of the binary that runs (the one
+  // given may be a wrapper script in /usr/bin that execs the real one elsewhere).
   const root = procs.find((p) => p.pid === rootPid)
-  if (!WIN && root?.path) folders.push(dirname(root.path).toLowerCase())
+  const folders = WIN
+    ? exe
+      ? [dirname(exe).toLowerCase()]
+      : []
+    : root?.path
+      ? [dirname(root.path).toLowerCase()]
+      : []
   const ours = (p) =>
     !folders.length || (p.path && folders.some((f) => p.path.toLowerCase().startsWith(f)))
   const children = new Map()
