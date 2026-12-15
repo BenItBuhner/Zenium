@@ -47,7 +47,17 @@ export default defineConfig({
     // source held as 23 MB. Whitespace, comments and syntax are minified and the output kept
     // ASCII (`asciiOutput`; esbuild's own `charset` leaves regular expressions alone); names
     // stay, so stack traces still read.
-    build: { minify: 'esbuild' },
+    build: {
+      minify: 'esbuild',
+      rollupOptions: {
+        // `boot` is the entry Electron starts (package.json `main`): it turns the compile cache
+        // on before `index`, the bundle, is loaded (`src/main/boot.ts`).
+        input: { boot: resolve('src/main/boot.ts'), index: resolve('src/main/index.ts') },
+        // Shared chunks beside the entries, as with one entry: code in them finds the preloads
+        // and the renderer through `__dirname`.
+        output: { chunkFileNames: '[name]-[hash].js' }
+      }
+    },
     esbuild: { minifyIdentifiers: false, charset: 'ascii' },
     define: {
       // The Apple team id of the signing identity (release builds); it names the keychain access

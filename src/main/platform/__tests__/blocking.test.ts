@@ -1738,7 +1738,9 @@ describe('GhosteryTextMatcher', () => {
       expect(c.warn).toHaveBeenCalledTimes(1)
       expect(c.warn.mock.calls[0]![0]).toBe('[zenium] filter engine cache not read')
       expect(c.warn.mock.calls[0]![2]).toBe('document filters not deserialised')
-      expect(String(c.warn.mock.calls[0]![3])).toMatch(/format 2, this build reads 1/)
+      expect(String(c.warn.mock.calls[0]![3])).toContain(
+        `format ${DOCUMENT_FILTERS_FORMAT + 1}, this build reads ${DOCUMENT_FILTERS_FORMAT}`
+      )
       expect(matcher.match(ctx('https://phish.example/', { type: 'main_frame' }))).toMatchObject({
         action: 'block',
         filter: '||phish.example^$all'
