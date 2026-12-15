@@ -235,14 +235,14 @@ const SUITE_DEFS = {
     url: 'https://browserbench.org/Speedometer3.1/?startAutomatically=true',
     start: null,
     done: `(() => { const t = document.querySelector('#result-number')?.textContent?.trim();
-      return t ? Number(t) : null })()`,
+      return t ? parseFloat(t) || null : null })()`,
     timeoutMs: 30 * 60_000
   },
   jetstream: {
     url: 'https://browserbench.org/JetStream3.0/',
     start: `(() => { if (typeof JetStream === 'undefined' || !JetStream.isReady) return false; JetStream.start(); return true })()`,
     done: `(() => { const t = document.querySelector('#result-summary .score')?.textContent?.trim();
-      return t ? Number(t) : null })()`,
+      return t ? parseFloat(t) || null : null })()`,
     timeoutMs: 40 * 60_000
   },
   motionmark: {
@@ -250,7 +250,7 @@ const SUITE_DEFS = {
     start: `(() => { if (typeof benchmarkController === 'undefined') return false;
       benchmarkController.startBenchmark(); return true })()`,
     done: `(() => { const t = document.querySelector('#results .score')?.textContent?.trim();
-      return t ? Number(t) : null })()`,
+      return t ? parseFloat(t) || null : null })()`,
     timeoutMs: 30 * 60_000
   }
 }
