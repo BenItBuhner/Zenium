@@ -204,7 +204,7 @@ async function startup(b) {
       times.push(null)
     }
     await sleep(3_000)
-    await killRun({ rootPid: br.rootPid, marker: dir })
+    await killRun(br.ids)
     cleanup(dir)
     await sleep(2_000)
   }
@@ -296,7 +296,7 @@ async function memory(b) {
   const dir = freshProfile(b, 'memory')
   const br = makeBrowser(b, { profileDir: dir, port: port++ })
   await br.launch()
-  const ids = { rootPid: br.rootPid, marker: dir }
+  const ids = br.ids
   await sleep(20_000)
   const idle = sampleMemory(ids)
   // Tabs open behind the one in front, one a second, as someone middle-clicking links would.

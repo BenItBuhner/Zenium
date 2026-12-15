@@ -99,6 +99,11 @@ class ChromiumFamily {
     return this.profileDir
   }
 
+  /** What finds this run's processes (`procs.mjs`). */
+  get ids() {
+    return { rootPid: this.rootPid, marker: this.profileDir, exe: BINARIES[this.kind] }
+  }
+
   args(url, debug) {
     return [
       `--user-data-dir=${this.profileDir}`,
@@ -173,7 +178,7 @@ class ChromiumFamily {
     await this.cdp?.send('Browser.close', {}, undefined, 5_000).catch(() => {})
     this.cdp?.close()
     await sleep(1_500)
-    await killRun({ rootPid: this.rootPid, marker: this.marker })
+    await killRun(this.ids)
   }
 }
 
@@ -271,14 +276,14 @@ class Zenium extends ChromiumFamily {
     return this.cdp.evaluate(
       this.shell,
       `window.zen.invoke('app.getState').then((s) => Object.values(s.tabs ?? {})
-        .filter((t) => /^https?:/.test(t.url ?? '') && !t.discarded && !t.frozen).length)`,
+        .filter((t) => /^https?:/.test(t.url ?? '') && !t.discarded).length)`,
       30_000
     )
   }
 
   async quit() {
     this.cdp?.close()
-    await killRun({ rootPid: this.rootPid, marker: this.marker })
+    await killRun(this.ids)
   }
 }
 
@@ -310,6 +315,11 @@ class Firefox {
 
   get marker() {
     return this.profileDir
+  }
+
+  /** What finds this run's processes (`procs.mjs`). */
+  get ids() {
+    return { rootPid: this.rootPid, marker: this.profileDir, exe: BINARIES[this.kind] }
   }
 
   prepareProfile() {
@@ -418,7 +428,7 @@ class Firefox {
     await this.m?.send('Marionette:Quit', { flags: ['eForceQuit'] }, 5_000).catch(() => {})
     this.m?.close()
     await sleep(1_500)
-    await killRun({ rootPid: this.rootPid, marker: this.marker })
+    await killRun(this.ids)
   }
 }
 

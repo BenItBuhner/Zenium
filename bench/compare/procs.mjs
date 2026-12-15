@@ -8,7 +8,8 @@
 // folder. The second catches processes that are not children of the one we started: Firefox's
 // launcher hands off to a new browser process on Windows, and Zenium can relaunch itself.
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, readlinkSync } from 'node:fs'
+import { dirname } from 'node:path'
 
 const WIN = process.platform === 'win32'
 
@@ -22,7 +23,8 @@ $out = Get-CimInstance Win32_Process | ForEach-Object {
   $p = $perf[[int]$_.ProcessId]
   [pscustomobject]@{
     pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; name = $_.Name
-    cmd = $_.CommandLine; ws = [int64]$_.WorkingSetSize
+    cmd = $_.CommandLine; path = $_.ExecutablePath; ws = [int64]$_.WorkingSetSize
+    created = if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 }
     pws = if ($p) { $p[0] } else { 0 }; commit = if ($p) { $p[1] } else { 0 }
   }
 }
@@ -56,7 +58,15 @@ function listLinux() {
       } catch {
         /* kernel thread or gone */
       }
-      out.push({ pid: Number(name), ppid: Number(rest[1]), cmd, pws, ws, commit: 0 })
+      let path = null
+      try {
+        path = readlinkSync(`/proc/${name}/exe`)
+      } catch {
+        /* not ours to read */
+      }
+      // Field 22: start time in clock ticks since boot.
+      const created = Number(rest[19])
+      out.push({ pid: Number(name), ppid: Number(rest[1]), cmd, path, created, pws, ws, commit: 0 })
     } catch {
       /* exited meanwhile */
     }
@@ -68,8 +78,19 @@ export function listProcesses() {
   return WIN ? listWindows() : listLinux()
 }
 
-/** The processes that belong to one browser run, from a process list. */
-export function browserTree(procs, { rootPid, marker }) {
+/**
+ * The processes that belong to one browser run, from a process list. Only processes started
+ * from the browser's own folder count, and a child must be younger than its parent: Windows
+ * reuses process ids, so an old system process whose long-gone parent had the id our browser
+ * now has would otherwise look like one of its children.
+ */
+export function browserTree(procs, { rootPid, marker, exe }) {
+  const folders = exe ? [dirname(exe).toLowerCase()] : []
+  // Linux: the binary may be a wrapper script that execs the real one from another folder.
+  const root = procs.find((p) => p.pid === rootPid)
+  if (!WIN && root?.path) folders.push(dirname(root.path).toLowerCase())
+  const ours = (p) =>
+    !folders.length || (p.path && folders.some((f) => p.path.toLowerCase().startsWith(f)))
   const children = new Map()
   for (const p of procs) {
     if (!children.has(p.ppid)) children.set(p.ppid, [])
@@ -77,7 +98,8 @@ export function browserTree(procs, { rootPid, marker }) {
   }
   const needle = marker?.toLowerCase()
   const roots = procs.filter(
-    (p) => p.pid === rootPid || (needle && p.cmd && p.cmd.toLowerCase().includes(needle))
+    (p) =>
+      ours(p) && (p.pid === rootPid || (needle && p.cmd && p.cmd.toLowerCase().includes(needle)))
   )
   const seen = new Map()
   const stack = [...roots]
@@ -85,7 +107,8 @@ export function browserTree(procs, { rootPid, marker }) {
     const p = stack.pop()
     if (seen.has(p.pid)) continue
     seen.set(p.pid, p)
-    for (const c of children.get(p.pid) ?? []) stack.push(c)
+    for (const c of children.get(p.pid) ?? [])
+      if (ours(c) && Number(c.created) >= Number(p.created)) stack.push(c)
   }
   return [...seen.values()]
 }
@@ -136,7 +159,7 @@ export async function killRun(opts, { graceMs = 8_000 } = {}) {
   }
   for (const p of pids) {
     try {
-      if (WIN) execFileSync('taskkill', ['/F', '/T', '/PID', String(p)], { stdio: 'ignore' })
+      if (WIN) execFileSync('taskkill', ['/F', '/PID', String(p)], { stdio: 'ignore' })
       else process.kill(p, 'SIGKILL')
     } catch {
       /* gone */
