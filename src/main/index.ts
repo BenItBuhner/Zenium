@@ -10,6 +10,7 @@ import { installWindowsRestart } from './platform/restartRegistration'
 import { ENABLE_SANDBOX_SWITCH, sandboxRequest } from './platform/sandbox'
 import { installShellTasks } from './platform/shellTasks'
 import { runStdioShim } from './agent/shim'
+import { runAgentCli } from './agent/agentCli'
 import { LINUX_DESKTOP_ID } from './platform/defaultBrowser'
 import { parseLaunchArgs, pathToFileUrl, type LaunchArgs } from '../shared/launchArgs'
 import { holdBackgroundWorkRequested, quitHoldEverywhereRequested } from './platform/backgroundWork'
@@ -54,6 +55,17 @@ if (process.argv.slice(1).includes('--mcp')) {
   app.disableHardwareAcceleration()
   app.commandLine.appendSwitch('disable-gpu')
   void runStdioShim(app.getPath('userData')).then((code) => app.exit(code))
+} else if (process.argv.slice(1).includes('--agent')) {
+  // `zenium --agent <tool> …`: one agent tool call from a shell, through the running browser.
+  app.disableHardwareAcceleration()
+  app.commandLine.appendSwitch('disable-gpu')
+  void runAgentCli(app.getPath('userData'), process.argv.slice(1), app.getVersion()).then(
+    (code) => app.exit(code),
+    (error: unknown) => {
+      process.stderr.write(`zenium --agent: ${(error as Error).message}\n`)
+      app.exit(1)
+    }
+  )
 } else {
   main()
 }

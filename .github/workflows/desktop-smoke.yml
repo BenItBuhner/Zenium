@@ -137,13 +137,16 @@ jobs:
           # agents' space still empty; the quit chord quits without a question with one tab and
           # asks for "2 tabs" with two user tabs and an agent's; an agent over the local MCP
           # server takes the screen and ends its session, which moves the window back.
+          # mcp: the agent server soak as Linux runs it (HTTP sessions, `zenium --mcp`, one
+          # agent through `zenium --agent` with a process per call, a dropped client, a
+          # restart), here because most agents that drive Zenium run on Windows.
           # os-settings (W8-F5 / F6; #572, #594): the Settings rows whose reading is Windows' –
           # the "Use system accent colour" row present on Look and Feel with the core holding
           # the DWM accent systemPreferences.getAccentColor() reads (the hex in the log), and
           # Settings › System's proxy door answering `opened` with ms-settings:network-proxy
           # handed to shell.openExternal: the Settings app really opens, is read as a process
           # and killed again before default-browser reads what Settings the leg left.
-          node "$env:SMOKE\smoke.mjs" --exe "$exe" --label unpacked --out "$env:SMOKE_OUT" --scenarios notifications,boot,restore,agent-space-restore,scale,dark,visibility,restart-registration,private-taskbar,os-settings,default-browser,menu-bar
+          node "$env:SMOKE\smoke.mjs" --exe "$exe" --label unpacked --out "$env:SMOKE_OUT" --scenarios notifications,boot,restore,agent-space-restore,mcp,scale,dark,visibility,restart-registration,private-taskbar,os-settings,default-browser,menu-bar
       - name: Windows and processes left behind by the unpacked build
         if: always()
         run: |

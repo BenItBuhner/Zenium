@@ -188,6 +188,17 @@ app and the Android WebView host.
   { "mcpServers": { "zenium": { "command": "zenium", "args": ["--mcp"] } } }
   ```
 
+- **From a shell, no MCP client needed:** `zenium --agent <tool> [json | key=value …]` makes one
+  tool call through the running browser and prints the result (screenshots are saved to a file
+  whose path is printed). Calls in a row stay one agent: same name, tabs and snapshot refs.
+  `zenium --agent tools` lists the tools; `--session=<name>` keeps two agents apart.
+
+  ```bash
+  zenium --agent zen_session action=start name="Price check"
+  zenium --agent browser_tabs action=new url=https://example.com
+  zenium --agent browser_snapshot tabId=tab_…
+  ```
+
 - **Tools:** the vocabulary agents already know from Playwright MCP — `browser_navigate`,
   `browser_navigate_back`, `browser_navigate_forward`, `browser_reload`, `browser_snapshot` (an
   accessibility tree whose elements carry `[ref=eN]` handles), `browser_click` and

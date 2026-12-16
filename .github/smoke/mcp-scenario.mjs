@@ -73,6 +73,7 @@ import {
   restartCarry,
   restartVerify,
   resurrectionProbes,
+  soakCliLeg,
   soakDropLeg,
   soakMainLeg,
   soakShimLeg,
@@ -872,6 +873,10 @@ export async function scenarioMcp(h) {
           }),
         { timeoutMs: 180_000 }
       )
+      legs.push('cli')
+      await judged(s, 'cli', () => soakCliLeg(ctx, { exe, userDataDir: userData }), {
+        timeoutMs: 120_000
+      })
       legs.push('drop')
       await judged(s, 'drop', () => soakDropLeg(ctx), { timeoutMs: 120_000 })
       await judged(s, 'resurrection', () => resurrectionProbes(ctx))
