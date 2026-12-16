@@ -52,7 +52,12 @@ export default defineConfig({
       rollupOptions: {
         // `boot` is the entry Electron starts (package.json `main`): it turns the compile cache
         // on before `index`, the bundle, is loaded (`src/main/boot.ts`).
-        input: { boot: resolve('src/main/boot.ts'), index: resolve('src/main/index.ts') },
+        input: {
+          boot: resolve('src/main/boot.ts'),
+          index: resolve('src/main/index.ts'),
+          // `zenium --mcp` on Windows, run as plain Node (`src/main/stdioNode.ts`).
+          stdioNode: resolve('src/main/stdioNode.ts')
+        },
         // Shared chunks beside the entries, as with one entry: code in them finds the preloads
         // and the renderer through `__dirname`.
         output: { chunkFileNames: '[name]-[hash].js' }

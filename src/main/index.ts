@@ -1,5 +1,6 @@
 import { app, Menu, powerMonitor, systemPreferences } from 'electron'
 import { join, resolve } from 'node:path'
+import { spawn } from 'node:child_process'
 import { optimizer } from '@electron-toolkit/utils'
 import { registerZenScheme } from './platform/protocol'
 import { ElectronPlatform } from './platform'
@@ -54,7 +55,26 @@ if (switches.userDataDir !== null) {
 if (process.argv.slice(1).includes('--mcp')) {
   app.disableHardwareAcceleration()
   app.commandLine.appendSwitch('disable-gpu')
-  void runStdioShim(app.getPath('userData')).then((code) => app.exit(code))
+  if (process.platform === 'win32') {
+    // Electron's main process on Windows does not read stdin: the relay runs as plain Node on
+    // the same executable, with the client's pipes handed straight to it (`stdioNode.ts`).
+    const child = spawn(
+      process.execPath,
+      [join(__dirname, 'stdioNode.js'), app.getPath('userData')],
+      {
+        stdio: 'inherit',
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        windowsHide: true
+      }
+    )
+    child.on('error', (error) => {
+      process.stderr.write(`zenium --mcp: ${error.message}\n`)
+      app.exit(1)
+    })
+    child.on('exit', (code) => app.exit(code ?? 1))
+  } else {
+    void runStdioShim(app.getPath('userData')).then((code) => app.exit(code))
+  }
 } else if (process.argv.slice(1).includes('--agent')) {
   // `zenium --agent <tool> …`: one agent tool call from a shell, through the running browser.
   app.disableHardwareAcceleration()
