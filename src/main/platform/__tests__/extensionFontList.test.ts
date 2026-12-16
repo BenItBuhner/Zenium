@@ -212,10 +212,7 @@ describe('fontDirectories', () => {
         { WINDIR: 'C:\\Windows', LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' },
         'C:\\Users\\me'
       )
-    ).toEqual([
-      join('C:\\Windows', 'Fonts'),
-      join('C:\\Users\\me\\AppData\\Local', 'Microsoft/Windows/Fonts')
-    ])
+    ).toEqual(['C:\\Windows\\Fonts', 'C:\\Users\\me\\AppData\\Local\\Microsoft\\Windows\\Fonts'])
     expect(
       fontDirectories('linux', { XDG_DATA_DIRS: '/usr/local/share:/usr/share:' }, '/home/me')
     ).toEqual([

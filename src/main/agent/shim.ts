@@ -61,6 +61,19 @@ export interface RelayOptions {
   sleep?: (ms: number) => Promise<void>
   startupWaitMs?: number
   requestTimeoutMs?: number
+  /**
+   * A session an earlier process opened and left open (`zenium --agent`, one process per call):
+   * requests go out under it at once, and a 404 renews it from the saved `initialize` as usual.
+   */
+  restore?: RelayState | null
+}
+
+/** What a later process needs to carry on under the same session (`StdioRelay.state`). */
+export interface RelayState {
+  sessionId: string
+  protocolVersion: string | null
+  initRequest: Record<string, unknown>
+  initializedNote?: Record<string, unknown> | null
 }
 
 interface RpcMessage {
@@ -100,6 +113,24 @@ export class StdioRelay {
     this.sleep = opts.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
     this.startupWaitMs = opts.startupWaitMs ?? STARTUP_WAIT_MS
     this.timeoutMs = opts.requestTimeoutMs ?? REQUEST_TIMEOUT_MS
+    const saved = opts.restore
+    if (saved && typeof saved.sessionId === 'string' && isMessage(saved.initRequest)) {
+      this.sessionId = saved.sessionId
+      this.protocolVersion = saved.protocolVersion ?? null
+      this.initRequest = saved.initRequest
+      this.initializedNote = isMessage(saved.initializedNote) ? saved.initializedNote : null
+    }
+  }
+
+  /** The session as a later process can restore it; null before an `initialize` went through. */
+  state(): RelayState | null {
+    if (!this.sessionId || !this.initRequest) return null
+    return {
+      sessionId: this.sessionId,
+      protocolVersion: this.protocolVersion,
+      initRequest: { ...this.initRequest },
+      initializedNote: this.initializedNote ? { ...this.initializedNote } : null
+    }
   }
 
   /**

@@ -1,4 +1,4 @@
-import { basename, dirname, join, posix, win32 } from 'node:path'
+import { dirname, posix, win32 } from 'node:path'
 import type { UpdateInstallKind } from '../../shared/updates'
 
 /**
@@ -128,6 +128,8 @@ export function appImageSwapPlan(
   appImageFile: string,
   installerPath: string
 ): { destination: string; staging: string; removeOld: boolean } {
+  // AppImages are Linux's: its path rules, whatever the host running this.
+  const { basename, dirname, join } = posix
   const existing = basename(appImageFile)
   const keepName = basename(installerPath) === existing || !/\d+\.\d+\.\d+/.test(existing)
   const destination = keepName ? appImageFile : join(dirname(appImageFile), basename(installerPath))

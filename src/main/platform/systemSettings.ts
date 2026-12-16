@@ -2,7 +2,7 @@ import { shell } from 'electron'
 import { spawn } from 'node:child_process'
 import { access, constants } from 'node:fs/promises'
 import { release } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { posix } from 'node:path'
 import type { ProxySettingsDoor } from '../../shared/types'
 
 /**
@@ -194,9 +194,13 @@ async function openLinuxTool(env: NodeJS.ProcessEnv): Promise<ProxySettingsDoor>
   return 'unsupported'
 }
 
-/** Chromium's `ExecutableExistsInPath`: the file, executable, in one of PATH's directories. */
+/**
+ * Chromium's `ExecutableExistsInPath`: the file, executable, in one of PATH's directories. Linux
+ * only, so Linux's PATH rules (`:` between directories, `/` within).
+ */
 async function onPath(file: string, path: string | undefined): Promise<boolean> {
   if (file === '' || !path) return false
+  const { delimiter, join } = posix
   for (const dir of path.split(delimiter)) {
     if (dir === '') continue
     try {

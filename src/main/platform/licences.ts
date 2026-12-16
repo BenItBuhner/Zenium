@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { posix, win32 } from 'node:path'
 
 /*
  * Chromium's credits on the desktop (Settings › About › Open-source licences › Chromium, the
@@ -31,6 +31,7 @@ export function chromiumLicencesCandidates(
   execPath: string,
   platform: NodeJS.Platform = process.platform
 ): string[] {
+  const { dirname, join, resolve } = platform === 'win32' ? win32 : posix
   const beside = dirname(execPath)
   const dirs = platform === 'darwin' ? [beside, resolve(beside, '../../..')] : [beside]
   return dirs.map((dir) => join(dir, CHROMIUM_LICENCES_FILE))

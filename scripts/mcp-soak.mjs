@@ -1425,6 +1425,73 @@ export async function soakShimLeg(ctx, { exe, userDataDir, sessions, concurrency
 }
 
 /**
+ * `zenium --agent`: one process per call, as an agent without an MCP client uses it. The calls
+ * must stay one agent – the name, the tab and a snapshot's refs carry from one process to the
+ * next (all hard).
+ */
+export async function soakCliLeg(ctx, { exe, userDataDir }) {
+  const { verdict } = ctx
+  ctx.log(`cli leg: one agent through ${exe} --agent, a process per call`)
+  const session = `soak-cli-${process.pid}`
+  const run = (tool, args) =>
+    new Promise((resolve) => {
+      const argv = [
+        '--agent',
+        `--session=${session}`,
+        `--user-data-dir=${userDataDir}`,
+        ...ctx.extraArgs,
+        tool
+      ]
+      if (args) argv.push(JSON.stringify(args))
+      const child = spawn(exe, argv, { stdio: ['ignore', 'pipe', 'pipe'] })
+      let out = ''
+      let err = ''
+      child.stdout.on('data', (d) => (out += d))
+      child.stderr.on('data', (d) => (err += d))
+      const timer = setTimeout(() => child.kill('SIGKILL'), 60_000)
+      child.on('error', (e) => {
+        clearTimeout(timer)
+        resolve({ code: -1, out, err: `${err}${e.message}` })
+      })
+      child.on('close', (code) => {
+        clearTimeout(timer)
+        verdict.calls++
+        resolve({ code, out, err })
+      })
+    })
+  const name = 'Soak CLI: one agent across processes'
+  let at = 'cli-start'
+  try {
+    let r = await run('zen_session', { action: 'start', name })
+    if (!verdict.hard(at, r.code === 0 && Boolean(sessionKey(r.out)), r.out + r.err)) return
+    await run('zen_mode', { mode: 'background' })
+    at = 'cli-tab'
+    r = await run('browser_tabs', { action: 'new', url: ctx.fixture.url })
+    const tabId = openedTab(r.out)
+    if (!verdict.hard(at, r.code === 0 && Boolean(tabId), r.out + r.err)) return
+    at = 'cli-ref-carries'
+    r = await run('browser_snapshot', { tabId })
+    const ref = /\[ref=(e\d+)\]/.exec(r.out)?.[1]
+    if (!verdict.hard('cli-snapshot', r.code === 0 && Boolean(ref), r.out.slice(0, 400) + r.err))
+      return
+    r = await run('browser_hover', { tabId, target: ref })
+    verdict.hard(at, r.code === 0, r.out.slice(0, 400) + r.err)
+    at = 'cli-same-agent'
+    r = await run('zen_status')
+    verdict.hard(
+      at,
+      r.code === 0 && r.out.includes(name) && r.out.includes(tabId),
+      r.out.slice(0, 600) + r.err
+    )
+    at = 'cli-end'
+    r = await run('zen_session', { action: 'end', closeTabs: true })
+    verdict.hard(at, r.code === 0, r.out + r.err)
+  } catch (error) {
+    verdict.hard(at, false, error.message)
+  }
+}
+
+/**
  * A named agent whose client stops calling and then drops (a DELETE, as a closed transport makes):
  * its group is listed as its own, then as away, and another agent can adopt it at no point – not
  * with `force: true`, not after the DELETE. A fresh connection of the dropped agent resumes the
@@ -1823,6 +1890,10 @@ export async function main(argv, deps = {}) {
         sessions: opts.shimSessions,
         concurrency: Math.min(opts.concurrency, 3)
       })
+    }
+    if (shimExe) {
+      legs.push('cli')
+      await soakCliLeg(ctx, { exe: shimExe, userDataDir: opts.userDataDir })
     }
     if (opts.drop) {
       legs.push('drop')

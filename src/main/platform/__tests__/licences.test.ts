@@ -46,9 +46,9 @@ describe('chromiumLicencesCandidates', () => {
     expect(chromiumLicencesCandidates('/opt/zenium/zenium', 'linux')).toEqual([
       `/opt/zenium/${CHROMIUM_LICENCES_FILE}`
     ])
-    expect(chromiumLicencesCandidates('/w/node_modules/electron/dist/electron', 'win32')).toEqual([
-      `/w/node_modules/electron/dist/${CHROMIUM_LICENCES_FILE}`
-    ])
+    expect(
+      chromiumLicencesCandidates('C:\\w\\node_modules\\electron\\dist\\electron.exe', 'win32')
+    ).toEqual([`C:\\w\\node_modules\\electron\\dist\\${CHROMIUM_LICENCES_FILE}`])
     expect(
       chromiumLicencesCandidates(
         '/w/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron',

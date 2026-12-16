@@ -16,6 +16,7 @@ Zenium is the user's own browser. The user browses in it while you work, and oth
 
 - Streamable HTTP: `http://127.0.0.1:<port>/mcp`. Send the token as `Authorization: Bearer <token>` (or `?token=<token>` on the URL). Settings > AI Agents shows the port, the token and a ready-made `mcp.json`.
 - stdio: run the command `zenium --mcp`. It relays to the running browser; Zenium must already be open with the server on.
+- No MCP client, only a shell: `zenium --agent <tool> [json | key=value ...]` makes one call and prints the result, e.g. `zenium --agent zen_session action=start name="Price check"`, then `zenium --agent browser_snapshot tabId=tab_...`. Consecutive calls are one session (same name, tabs and refs). `zenium --agent tools` lists the tools.
 - Without the token Zenium asks the user to approve you once. Connect with your real client name; the user sees it.
 - If the server refuses or is unreachable, tell the user to enable it in Settings > AI Agents. Do not retry in a loop.
 

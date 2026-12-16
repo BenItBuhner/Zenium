@@ -1,5 +1,6 @@
 import { app, Menu, powerMonitor, systemPreferences } from 'electron'
 import { join, resolve } from 'node:path'
+import { spawn } from 'node:child_process'
 import { optimizer } from '@electron-toolkit/utils'
 import { registerZenScheme } from './platform/protocol'
 import { ElectronPlatform } from './platform'
@@ -10,6 +11,7 @@ import { installWindowsRestart } from './platform/restartRegistration'
 import { ENABLE_SANDBOX_SWITCH, sandboxRequest } from './platform/sandbox'
 import { installShellTasks } from './platform/shellTasks'
 import { runStdioShim } from './agent/shim'
+import { runAgentCli } from './agent/agentCli'
 import { LINUX_DESKTOP_ID } from './platform/defaultBrowser'
 import { parseLaunchArgs, pathToFileUrl, type LaunchArgs } from '../shared/launchArgs'
 import { holdBackgroundWorkRequested, quitHoldEverywhereRequested } from './platform/backgroundWork'
@@ -53,7 +55,37 @@ if (switches.userDataDir !== null) {
 if (process.argv.slice(1).includes('--mcp')) {
   app.disableHardwareAcceleration()
   app.commandLine.appendSwitch('disable-gpu')
-  void runStdioShim(app.getPath('userData')).then((code) => app.exit(code))
+  if (process.platform === 'win32') {
+    // Electron's main process on Windows does not read stdin: the relay runs as plain Node on
+    // the same executable, with the client's pipes handed straight to it (`stdioNode.ts`).
+    const child = spawn(
+      process.execPath,
+      [join(__dirname, 'stdioNode.js'), app.getPath('userData')],
+      {
+        stdio: 'inherit',
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        windowsHide: true
+      }
+    )
+    child.on('error', (error) => {
+      process.stderr.write(`zenium --mcp: ${error.message}\n`)
+      app.exit(1)
+    })
+    child.on('exit', (code) => app.exit(code ?? 1))
+  } else {
+    void runStdioShim(app.getPath('userData')).then((code) => app.exit(code))
+  }
+} else if (process.argv.slice(1).includes('--agent')) {
+  // `zenium --agent <tool> …`: one agent tool call from a shell, through the running browser.
+  app.disableHardwareAcceleration()
+  app.commandLine.appendSwitch('disable-gpu')
+  void runAgentCli(app.getPath('userData'), process.argv.slice(1), app.getVersion()).then(
+    (code) => app.exit(code),
+    (error: unknown) => {
+      process.stderr.write(`zenium --agent: ${(error as Error).message}\n`)
+      app.exit(1)
+    }
+  )
 } else {
   main()
 }

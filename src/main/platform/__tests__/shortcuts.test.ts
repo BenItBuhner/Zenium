@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { ShortcutRequest } from '../../../core/platform'
 
 const written: Array<{ path: string; op: string; options: Record<string, unknown> }> = []
@@ -191,7 +192,7 @@ describe('ElectronShortcuts on Linux', () => {
     const slug = appSlug(REQUEST.id)
     const iconPath = join(h.profile, slug, 'icon.png')
     expect(existsSync(iconPath)).toBe(true)
-    expect(h.confirmed).toEqual([{ id: REQUEST.id, icon: `file://${iconPath}` }])
+    expect(h.confirmed).toEqual([{ id: REQUEST.id, icon: pathToFileURL(iconPath).href }])
     // The icon came from the manifest icon, drawn through the tile document.
     expect(h.fetched).toEqual([REQUEST.iconUrl])
     expect(h.rendered).toHaveLength(1)
@@ -204,7 +205,7 @@ describe('ElectronShortcuts on Linux', () => {
     expect(text).toContain(`Exec="/opt/Zenium/zenium" "--app=${REQUEST.url}"\n`)
     expect(text).toContain(`Icon=${iconPath}\n`)
     expect(text).toContain('StartupWMClass=zenium\n')
-    expect(statSync(menuEntry).mode & 0o111).not.toBe(0)
+    if (process.platform !== 'win32') expect(statSync(menuEntry).mode & 0o111).not.toBe(0)
     const desktopCopy = join(h.paths.desktop, 'Sketch Studio.desktop')
     expect(readFileSync(desktopCopy, 'utf8')).toBe(text)
 
@@ -295,7 +296,9 @@ describe('ElectronShortcuts on macOS', () => {
     const script = readFileSync(join(bundle, 'Contents', 'MacOS', 'app'), 'utf8')
     // Not inside a .app bundle in this harness: the executable is run directly.
     expect(script).toBe(`#!/bin/sh\nexec '/opt/Zenium/zenium' '--app=${REQUEST.url}'\n`)
-    expect(statSync(join(bundle, 'Contents', 'MacOS', 'app')).mode & 0o111).not.toBe(0)
+    // Executable bits exist only where the file system has them (not on a Windows test host).
+    if (process.platform !== 'win32')
+      expect(statSync(join(bundle, 'Contents', 'MacOS', 'app')).mode & 0o111).not.toBe(0)
     const icns = readFileSync(join(bundle, 'Contents', 'Resources', 'app.icns'))
     expect(icns.subarray(0, 4).toString('ascii')).toBe('icns')
     expect(icns.readUInt32BE(4)).toBe(icns.byteLength)
@@ -350,7 +353,7 @@ describe('ElectronShortcuts with "Open as window" off', () => {
     expect(text).toContain(`Exec="/opt/Zenium/zenium" "${REQUEST.url}"\n`)
     expect(text).not.toContain('--app=')
     expect(h.confirmed).toEqual([
-      { id: REQUEST.id, icon: `file://${join(h.profile, slug, 'icon.png')}` }
+      { id: REQUEST.id, icon: pathToFileURL(join(h.profile, slug, 'icon.png')).href }
     ])
   })
 
