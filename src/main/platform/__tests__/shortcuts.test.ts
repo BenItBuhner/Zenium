@@ -205,7 +205,7 @@ describe('ElectronShortcuts on Linux', () => {
     expect(text).toContain(`Exec="/opt/Zenium/zenium" "--app=${REQUEST.url}"\n`)
     expect(text).toContain(`Icon=${iconPath}\n`)
     expect(text).toContain('StartupWMClass=zenium\n')
-    expect(statSync(menuEntry).mode & 0o111).not.toBe(0)
+    if (process.platform !== 'win32') expect(statSync(menuEntry).mode & 0o111).not.toBe(0)
     const desktopCopy = join(h.paths.desktop, 'Sketch Studio.desktop')
     expect(readFileSync(desktopCopy, 'utf8')).toBe(text)
 

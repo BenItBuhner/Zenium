@@ -592,9 +592,9 @@ describe('GhosteryTextMatcher', () => {
     matcher.rebuild()
     expect(compile).toHaveBeenCalledTimes(1)
     gates.shift()!()
-    await new Promise((r) => setTimeout(r, 20))
+    // Until the idle slot adopted it: a fixed 20 ms is under two ticks of Windows' 15.6 ms timer.
+    await vi.waitFor(() => expect(matcher.compiledInBackground).toBe(1), { timeout: 2000 })
     expect(matcher.builds).toBe(1)
-    expect(matcher.compiledInBackground).toBe(1)
     expect(matcher.match(ctx('https://ad.doubleclick.net/x'))).toMatchObject({ action: 'block' })
     expect(matcher.match(ctx('https://a.example/'))).toBeNull()
     // The folded build went out by itself, with the later sets' unpersisted text.
@@ -1610,7 +1610,7 @@ describe('GhosteryTextMatcher', () => {
       const next = new GhosteryTextMatcher(s, brokenCache, 'v1', 0, compile)
       next.rebuild()
       expect(compile).toHaveBeenCalledTimes(2)
-      await new Promise((r) => setTimeout(r, 20))
+      await settled(next)
       expect(next.match(ctx('https://a.example/'))).toMatchObject({ action: 'block' })
       expect(quiet).toHaveBeenCalledTimes(1)
       quiet.mockRestore()
