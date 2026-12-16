@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventEmitter } from 'node:events'
+import { pathToFileURL } from 'node:url'
 import type { PrintJobOptions } from '../../../shared/print'
 
 /**
@@ -141,7 +142,7 @@ describe('ElectronPrintingHost.print', () => {
     expect(fakes.writes).toHaveLength(1)
     expect(fakes.writes[0]!.file).toMatch(/zenium-print-[0-9a-f-]+\.pdf$/)
     expect(fakes.writes[0]!.bytes).toBe(DOCUMENT)
-    expect(win.webContents.loaded).toEqual([`file://${fakes.writes[0]!.file}`])
+    expect(win.webContents.loaded).toEqual([pathToFileURL(fakes.writes[0]!.file).href])
     expect(win.options).toMatchObject({ show: false, webPreferences: { plugins: true } })
     // Nothing prints while only the viewer's own frames are up: the file's frame, then the
     // viewer extension's – `print` then would print the viewer's page as an image.

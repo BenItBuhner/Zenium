@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 
 /**
  * The installed font families, for `chrome.fontSettings.getFontList`. Electron's main process
@@ -19,6 +19,8 @@ export function fontDirectories(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir()
 ): string[] {
+  // The platform's own path rules, so the answer for a platform is the same on any host.
+  const { join } = platform === 'win32' ? win32 : posix
   switch (platform) {
     case 'darwin':
       return [

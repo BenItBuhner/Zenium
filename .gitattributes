@@ -1,0 +1,5 @@
+# Text files keep LF on every checkout, Windows included: the shipped agent skill, the NSIS
+# include and the tests that read them byte for byte expect it.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
