@@ -1,7 +1,9 @@
 name: Prepare release
 
 # Bumps the version in package.json and package-lock.json, commits it on the branch this workflow
-# runs on, tags the commit vX.Y.Z and starts the Release workflow for that tag. Pushing a tag by
+# runs on, tags the commit vX.Y.Z and starts the Release workflow for that tag. main only takes
+# changes through pull requests, so there the bump goes in a PR and, once merged, this runs with
+# bump "current": it tags the version main already has and starts the release, pushing no commit. Pushing a tag by
 # hand works too (npm version <bump> && git push --follow-tags); this is the one-click version.
 
 on:
@@ -13,6 +15,7 @@ on:
         required: true
         default: patch
         options:
+          - current
           - patch
           - minor
           - major
@@ -71,6 +74,10 @@ jobs:
         run: |
           previous="$(node -p "require('./package.json').version")"
           case "$BUMP" in
+            current)
+              # Bumped in a pull request already: tag what the branch has.
+              previous="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || echo none)"
+              ;;
             custom)
               if [[ -z "$CUSTOM_VERSION" ]]; then
                 echo "::error::custom_version is required when bump is \"custom\""
@@ -118,15 +125,20 @@ jobs:
       - name: Commit and tag
         if: ${{ !inputs.dry_run }}
         env:
+          BUMP: ${{ inputs.bump }}
           VERSION: ${{ steps.version.outputs.version }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json package-lock.json
-          git commit -m "chore(release): $TAG"
+          if [[ "$BUMP" != current ]]; then
+            git add package.json package-lock.json
+            git commit -m "chore(release): $TAG"
+          fi
           git tag -a "$TAG" -m "Zenium $VERSION"
-          git push origin "HEAD:$GITHUB_REF_NAME"
+          if [[ "$BUMP" != current ]]; then
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
           git push origin "refs/tags/$TAG"
       - name: Start the Release workflow
         if: ${{ !inputs.dry_run }}
